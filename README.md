@@ -11,6 +11,17 @@ Describe a behavior in chat. DeepSeek Harness can look up [Robonix](https://gith
 - **Test in a scene.** Load a street, a library or a custom scene. Adjust the lighting, switch cameras or click a destination on the map. MuJoCo runs the physics and Filament renders on the remote GPU.
 - **Talk to a deployment.** Connect [Robonix Client](docs/client.md) for text and voice tasks. This connection is separate from the simulation preview.
 
+## One package on two robots
+
+In a single Mac conversation, TIAGo rode the lift to the upstairs lounge. We then switched to Go2 and ran the same package. The manifest, source, interface definitions and build artifacts had identical checksums before and after both trips.
+
+| TIAGo · wheels | Go2 · legs |
+| --- | --- |
+| ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 with the comparison table in the same conversation](assets/go2-desktop.png) |
+| [View arrival at floor 2](assets/tiago-finish.png) | [View arrival at floor 2](assets/go2-finish.png) |
+
+The images above show the starting camera after reset. Open either arrival capture for the measured result. The desktop UI follows the language used for this recording.
+
 ## How the agent uses Robonix
 
 In **Stargazer**, TIAGo has to get from a plaza to an upstairs lounge. The agent writes a lift policy. The policy must wait when the lift is moving, even if the door sensor says it is open.
@@ -40,7 +51,7 @@ Restart the app and select **Robonix** in the left sidebar. The simulator opens 
 
 ### 2. Connect a development host
 
-On Linux, prepare [Robonix and its CLI](docs/runtime.md) and the [EmbodiedOSWorld GPU environment](docs/simulation.md). Install the [Atlas and MCP dependencies](docs/atlas.md). Check that `rbnx version` works and create an empty project directory with `mkdir -p ~/Code/stargazer-demo`.
+On Linux, prepare [Robonix and its CLI](docs/runtime.md) and the [GPU simulation environment](docs/simulation.md). Install the [Atlas and MCP dependencies](docs/atlas.md). Check that `rbnx version` works and create an empty project directory with `mkdir -p ~/Code/stargazer-demo`.
 
 In the third tab of the Robonix panel, enter your SSH alias, remote project directory, CLI path, Robonix home and simulation Python interpreter. Use key authentication and a verified host key. Save the connection. Enable agent writes only for a trusted workspace. Build scripts run as your SSH user.
 
@@ -72,20 +83,20 @@ Reset the scene to repeat `lesson.run`. Use a fresh directory to regenerate the 
 
 Continue in the same chat.
 
-> Keep the built Stargazer package, policy, manifest and waypoints unchanged. Stop our TIAGo simulation. Start twilight with robot="go2" at 18:26 with the lights on. Check the robot and initial height with sim.status. Run lesson.run without rebuilding. Compare the trace, final location and change in height with TIAGo.
+> Keep the built Stargazer package, policy, manifest and waypoints unchanged. Stop our TIAGo simulation. Call robonix_sim with action="sim.start", scene="twilight", robot="go2", time="18:26" and lamps=true. Check the robot and initial height with sim.status. Run lesson.run without rebuilding. Compare the trace, final location and change in height with TIAGo.
 
-<img src="assets/tiago.jpg" width="49%" alt="TIAGo"> <img src="assets/go2.jpg" width="49%" alt="Go2">
+If the app still reports TIAGo after upgrading, quit and reopen DeepSeek Harness to reload the tool definitions. Check the robot before starting the skill.
 
-*Left to right — TIAGo and Go2. Both frames come from the same observer camera.*
+![Go2 arrives on the second floor alongside the two-run comparison](assets/go2-finish.png)
 
 [Recorded run](docs/reuse.txt) · TIAGo finished at 3.402 m and Go2 at 3.720 m. Both reached the upstairs lounge with the same six decisions.
 
-The skill sees the same lift state on both runs. EmbodiedOSWorld translates velocity commands into wheel motion or a walking gait. Compare the **change in height** because Go2 starts with its body about 31 cm above ground. The [reuse test](tests/reuse.py) checks the source fingerprint, decisions, floor, lounge position and 3.4 m ascent on one Linux host.
+The skill sees the same lift state on both runs. The simulator translates velocity commands into wheel motion or a walking gait. Compare the **change in height** because Go2 starts with its body about 31 cm above ground. The [reuse test](tests/reuse.py) checks the source fingerprint, decisions, floor, lounge position and 3.4 m ascent on one Linux host.
 
 From the plugin checkout on the host, point the test at the project created in step 3. Use the same Robonix environment and stop your preview first.
 
 ```sh
-export SIM_PYTHON=/path/to/embodiedosworld/.venv/bin/python
+export SIM_PYTHON=/path/to/simulator/.venv/bin/python
 export RBNX="$(command -v rbnx)"
 python3 tests/reuse.py /path/to/project
 ```

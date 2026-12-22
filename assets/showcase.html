@@ -1,21 +1,27 @@
-<!doctype html><meta charset="utf-8"><title>Robonix for DeepSeek Harness</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>One skill. Two robots.</title>
 <style>
 @font-face{font-family:"DM Sans";src:url(fonts/DMSans.ttf);font-weight:100 1000}
 *{box-sizing:border-box}
-body{margin:0;width:1440px;height:768px;overflow:hidden;color:#111932;font-family:"DM Sans","Noto Sans CJK SC",sans-serif;background:radial-gradient(ellipse at 90% 26%,#b6cbff,transparent 58%),linear-gradient(124deg,#f9fbff 22%,#e9efff 65%,#c5daff)}
-header{display:flex;align-items:center;gap:13px;font-size:25px;font-weight:800;letter-spacing:-.65px;position:absolute;top:50px;left:50px}
-header span{font-weight:400;color:#8592ac;margin:0 8px}
-main{position:absolute;left:58px;top:178px}
-h1{font-size:66px;letter-spacing:-3.2px;line-height:1.04;margin:0;font-weight:800}
-em{color:#315ed4;font-style:normal}
-p{font-size:25px;color:#394667;line-height:1.44;margin:26px 0}
-section{position:absolute;left:559px;top:68px;width:835px;border-radius:18px;box-shadow:0 26px 58px #1936823b,0 2px 5px #1a25501a;background:white}
-section img{border-radius:18px;width:100%;display:block}
-footer{position:absolute;left:58px;right:54px;bottom:49px;display:flex;align-items:center;border-top:1px solid #23386e33;padding-top:34px;justify-content:space-between;font-size:24px;font-weight:700}
-i{font:500 19px monospace;color:#4066be;margin-right:14px}b{color:#7795dc;font-weight:400}
+body{margin:0;width:1440px;height:838px;color:#101932;font:500 26px "DM Sans","Noto Sans CJK SC",sans-serif;background:linear-gradient(167deg,#fff 10%,#eff4ff 68%,#dce7ff);padding:52px 62px}
+header,section,footer{display:flex;align-items:center;justify-content:center}
+header{height:50px;font-size:32px;font-weight:800;letter-spacing:-1.2px;gap:6px}
+header span{font-weight:400;color:#8896b1;margin:0 23px}
+header img:first-child{width:66px}
+header img:last-child{width:173px;transform:translateY(-6px)}
+h1{margin:34px 0 12px;font-size:88px;letter-spacing:-3.5px;line-height:1.08;text-align:center}
+em{font-style:normal;color:#3455dc}
+p{margin:0 0 42px;text-align:center;font-size:30px;color:#394564;letter-spacing:-.6px}
+section{gap:28px}
+figure{margin:0;position:relative;width:644px}
+.photo{position:relative;height:361px;overflow:hidden;border-radius:20px;box-shadow:0 14px 36px #0b244a20;background:#fff}
+.photo img{width:2320px;position:absolute;left:-1320px;top:-454px}
+figcaption{margin:21px 2px 0;display:flex;align-items:baseline;justify-content:space-between;font-size:32px;font-weight:750;letter-spacing:-1px}
+small{font-size:22px;letter-spacing:-.3px;font-weight:500;color:#425373}
 </style>
-<header><img src="dsh.png" width="54">DeepSeek Harness<span>×</span><img src="wordmark.svg" width="145"></header>
-<main><h1>Build robot<br>skills in chat.<br><em>See them run.</em></h1>
-<p>Build once on Linux.<br>Test the same skill on<br>TIAGo and Go2.</p></main>
-<section><img src="workbench.png"></section>
-<footer><div><i>01</i>Describe the task</div><b>→</b><div><i>02</i>Generate a package</div><b>→</b><div><i>03</i>Build &amp; test</div><b>→</b><div><i>04</i>Run in EmbodiedOSWorld</div></footer>
+<header><img src="dsh.png" alt="">DeepSeek Harness<span>×</span><img src="wordmark.svg" alt="Robonix"></header>
+<h1>One skill. <em>Two robots.</em></h1>
+<p>Build a skill in chat. Switch from TIAGo to Go2 without a rebuild.</p>
+<section>
+<figure><div class="photo"><img src="tiago-desktop.png"></div><figcaption>TIAGo<small>Wheeled base</small></figcaption></figure>
+<figure><div class="photo"><img src="go2-desktop.png"></div><figcaption>Go2<small>Quadruped</small></figcaption></figure>
+</section></html>
