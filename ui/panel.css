@@ -79,3 +79,13 @@ summary{cursor:pointer}
 .actions button{font-size:12px;padding:6px 10px}
 .pick{padding:9px}
 @container(max-width:420px){.brand nav button{font-size:12px;padding:4px 5px}.wordmark{width:70px}.brand{padding-inline:7px}.actions button svg,.metrics .caption{display:none}.toolbar{gap:3px}.toolbar select{max-width:48%}}
+.screen:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.screen{touch-action:none;cursor:crosshair}
+.drive,.library{margin:0 0 12px}
+.drive input{max-width:65px}
+.library summary{font-weight:600;cursor:pointer}
+.library input,.library textarea,.library .row{margin:8px 0;width:100%}
+.library textarea{min-height:145px;resize:vertical;background:var(--tint);color:var(--ink);padding:10px;border:1px solid var(--line);border-radius:8px;font:12px/1.5 ui-monospace,monospace}
+.toolbar,.drive,.library .row{flex-wrap:wrap}
+.toolbar button{padding-inline:6px}
+@container(max-width:590px){.toolbar button svg,.brand nav svg{display:none}.toolbar{gap:4px}.brand nav button{padding-inline:5px}}

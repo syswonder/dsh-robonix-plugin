@@ -100,13 +100,14 @@ class World:
     def __init__(self, request):
         self.sim = None
         self.paused = False
+        self.manual = None
         self.route = []
         scene = request.get("scene") or "auto"
         if scene not in ("auto", "library", "indoor", "custom"):
             raise ValueError("scene must be auto, library, custom or indoor")
         self.robot = request.get("robot") or ("indoor" if scene == "indoor" else "tiago")
-        if self.robot != ("indoor" if scene == "indoor" else "tiago") and not (self.robot == "go2" and request.get("preset") == "twilight" and scene == "custom"):
-            raise ValueError("Go2 requires twilight")
+        if self.robot != ("indoor" if scene == "indoor" else "tiago") and not (self.robot == "go2" and scene == "custom"):
+            raise ValueError("Go2 requires twilight or a custom scene")
         self.scene = "library" if scene == "auto" else scene
         self.preset = "twilight" if scene == "custom" and request.get("preset") == "twilight" else None
         self.lift = None
@@ -152,7 +153,7 @@ class World:
         self.renderer = Filament(self.model, self.data, 1280, 720, preset="fast")
         # The live feed uses a single exposure. EOW refreshes display settings
         # on a lighting revision, so preserve this choice across updates.
-        if self.preset and self.sim.light.state["phase"] == "twilight":
+        if self.sim and self.sim.light and (self.sim.light.state or {}).get("phase") == "twilight":
             exposure = 9.6 + float(self.sim.light.state["exposure"]) - 0.83
 
             class PreviewDisplay(dict):
@@ -207,7 +208,40 @@ class World:
             raise ValueError("Approach the lift first")
         self.lift.calls.add((floor, 0))
 
+    def place(self, x, y, yaw):
+        if not all(math.isfinite(v) for v in (x, y, yaw)):
+            raise ValueError("Invalid pose")
+        if self.lift and (self.lift.state["moving"] or self.base.xpos[2] > 1):
+            raise ValueError("Reset to the ground floor before placing the robot")
+        if not self.free(x, y):
+            raise ValueError("Choose an unobstructed point inside the map")
+        self.route.clear()
+        self.manual = None
+        self.goal = [x, y]
+        if self.sim:
+            self.sim.base.set_velocity(0, 0)
+            self.sim.base.place(x, y, yaw)
+            root = self.model.body_rootid[self.base.id]
+            for i, body in enumerate(self.model.dof_bodyid):
+                if self.model.body_rootid[body] == root:
+                    self.data.qvel[i] = 0
+        else:
+            self.data.qpos[:3] = x, y, yaw
+            self.data.qvel[:] = 0
+        mj.mj_forward(self.model, self.data)
+
+    def steer(self, drive):
+        v, w = drive
+        if not (abs(v) <= .4 and abs(w) <= 1):
+            raise ValueError("Invalid velocity")
+        if (v or w) and (self.paused or (self.lift and self.lift.state["moving"])):
+            raise ValueError("Cannot drive while paused or riding")
+        self.route.clear()
+        self.goal = list(self.pose()[:2])
+        self.manual = (v, w, time.monotonic() + .30) if v or w else None
+
     def plan(self, x, y):
+        self.manual = None
         if self.lift:
             if self.lift.state["moving"]:
                 raise ValueError("Wait for the elevator to stop")
@@ -252,6 +286,11 @@ class World:
             if abs(angle) < 0.35:
                 v = 0.40 if len(self.route) > 1 else min(0.4, 2 * dist)
             break
+        if self.manual:
+            if time.monotonic() < self.manual[2] and not (self.lift and self.lift.state["moving"]):
+                v, w = self.manual[:2]
+            else:
+                self.manual = None
         if self.sim:
             self.sim.base.set_velocity(v, w)
             self.sim.step(20)
@@ -266,7 +305,7 @@ class World:
                 ]
                 mj.mj_step(self.model, self.data)
 
-    def state(self, frame=False, camera="auto"):
+    def state(self, frame=False, camera="auto", fly=None):
         x, y, yaw = self.pose()
         result = dict(
             ok=True,
@@ -297,7 +336,23 @@ class World:
             if camera not in ("head_camera", "observer"):
                 raise ValueError("Expected auto, observer or head_camera")
             result["camera"] = camera
-            pixels = self.renderer.render(self.data, camera)
+            if fly is None:
+                pixels = self.renderer.render(self.data, camera)
+            else:
+                x, y, z, yaw, pitch = fly
+                if not all(math.isfinite(t) and abs(t) <= 1000 for t in fly):
+                    raise ValueError("Invalid camera pose")
+                i = self.model.camera(camera).id
+                pos, mat = self.data.cam_xpos[i], self.data.cam_xmat[i]
+                old = pos.copy(), mat.copy()
+                c, s = math.cos(yaw), math.sin(yaw)
+                a, b = math.cos(pitch), math.sin(pitch)
+                try:
+                    pos[:] = x, y, z
+                    mat[:] = [s, -c*b, -c*a, -c, -s*b, -s*a, 0, a, -b]
+                    pixels = self.renderer.render(self.data, camera)
+                finally:
+                    pos[:], mat[:] = old
             out = io.BytesIO()
             Image.fromarray(pixels).save(out, "JPEG", quality=84, subsampling=2)
             result["image"] = base64.b64encode(out.getvalue()).decode()
@@ -335,16 +390,21 @@ def serve(request):
                         elif action == "sim.goal":
                             x, y = args.get("goal", [args.get("x"), args.get("y")])
                             world.plan(float(x), float(y))
+                        elif action == "sim.place":
+                            world.place(args["x"], args["y"], args["yaw"])
                         elif action == "sim.reset":
                             old = world
                             world = World(request)
                             old.close()
                             now = time.monotonic()
                         elif action in ("sim.pause", "sim.resume"):
+                            world.manual = None
                             world.paused = action == "sim.pause"
                         elif action not in ("sim.start", "sim.status", "sim.frame"):
                             raise ValueError("unknown simulation action")
-                        reply = world.state(action == "sim.frame", args.get("camera", "auto"))
+                        if action == "sim.frame" and "drive" in args:
+                            world.steer(args["drive"])
+                        reply = world.state(action == "sim.frame", args.get("camera", "auto"), args.get("fly"))
                     except Exception as exc:
                         reply = dict(ok=False, error=str(exc))
                     try:
@@ -370,6 +430,8 @@ def rpc(action, args):
 def main(action, args):
     with (ROOT / "simulation.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if action == "sim.start" and rpc("sim.status", {}):
+            raise ValueError("Stop the running scene before switching")
         reply = rpc(action, args)
         if reply is not None:
             if action == "sim.stop":
