@@ -1,0 +1,3 @@
+Skill source SHA256 10d7b4d027a34eb2feeff055599b986ce2a9f5500639f81c9179c1ed9b5a5f73
+tiago ['approach', 'call', 'enter', 'ride', 'exit', 'done'] 3.401942844368129
+go2 ['approach', 'call', 'enter', 'ride', 'exit', 'done'] 3.719694829825369

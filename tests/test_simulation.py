@@ -48,7 +48,7 @@ class SimulationTest(unittest.TestCase):
         self.assertTrue(jpeg.startswith(b"\xff\xd8"))
         # Baseline JPEG frame header stores height and width in big endian.
         offset = jpeg.index(b"\xff\xc0") + 5
-        self.assertEqual(jpeg[offset:offset + 4], b"\x02\x1c\x03\xc0")
+        self.assertEqual(jpeg[offset:offset + 4], b"\x02\xd0\x05\x00")
         self.assertFalse(call("resume")["paused"])
         reset = call("reset")
         self.assertLess(abs(reset["x"]), 0.01)

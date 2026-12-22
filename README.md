@@ -1,10 +1,29 @@
-<p align="center"><img src="assets/dsh.png" height="64" alt="DeepSeek Harness" align="middle"> &nbsp; × &nbsp; <img src="assets/wordmark.svg" height="48" alt="Robonix" align="middle"></p>
-<h1 align="center">Robonix for DeepSeek Harness</h1>
+![Robonix for DeepSeek Harness — from a task description to a running skill](assets/teaser.png)
+
 <p align="center"><a href="#quick-start">Quick Start</a> · <a href="https://github.com/syswonder/dsh-robonix-plugin/releases">Downloads</a> · <a href="README.zh.md">Chinese guide</a></p>
 
-Build a [Robonix](https://github.com/syswonder/robonix) skill in chat and watch the robot try it in the same window. The Mac runs DeepSeek Harness. A Linux host builds the package and renders the scene on its GPU.
+## Robonix for DeepSeek Harness
 
-![DeepSeek Harness on macOS with the completed skill and the simulator reset to the club entrance](assets/teaser.png)
+Describe a behavior in chat. DeepSeek Harness can look up [Robonix](https://github.com/syswonder/robonix) contracts, create a package on your Linux host, run its tests and show the simulator beside the conversation. Your Mac needs no Rust build tree.
+
+- **Develop in chat.** The bundled guide covers primitives, services, skills and their interfaces. Ask the agent to inspect a workspace before it changes anything.
+- **Control the same workspace manually.** Pick a package or deployment, build it, start or stop it, and inspect its logs without leaving the conversation.
+- **Test in a scene.** Load a street, a library or a custom scene. Adjust the lighting, switch cameras or click a destination on the map. MuJoCo runs the physics and Filament renders on the remote GPU.
+- **Talk to a deployment.** Connect [Robonix Client](docs/client.md) for text and voice tasks. This connection is separate from the simulation preview.
+
+## How the agent uses Robonix
+
+In **Stargazer**, TIAGo has to get from a plaza to an upstairs lounge. The agent writes a lift policy. The policy must wait when the lift is moving, even if the door sensor says it is open.
+
+| Step | What happens on the host |
+| --- | --- |
+| Discover | `robonix_docs` reads the bundled guide. `robonix_project` lists packages and deployment manifests. |
+| Implement | `robonix_lesson` creates a skill package with the CLI and supplies the [contract](examples/stargazer/capabilities/skill/stargazer/next_action.v1.toml), provider and tests. The agent writes the missing Python function. |
+| Verify | `robonix_project` validates the [package manifest](examples/stargazer/package_manifest.yaml), builds the bindings and runs four tests. |
+| Run | `robonix_sim` starts the [scene](examples/twilight/scene.json). The lesson launches a private Atlas, discovers the provider, initializes and activates it, then calls its MCP tool with live lift readings. |
+| Observe | The [simulation adapter](examples/stargazer/scripts/run_preview.py) applies each returned action to the simulator using [scene waypoints](examples/stargazer/scripts/waypoints.json). The panel shows camera, pose and recent operations. |
+
+The skill decides **what action to take**. The adapter handles movement and lift commands. For robot deployments, `robonix_runtime` manages an existing deployment manifest. The [ROS 2 library example](docs/bridge.md) covers the separate connection to Robonix primitives and services.
 
 ## Quick Start
 
@@ -21,7 +40,7 @@ Restart the app and select **Robonix** in the left sidebar. The simulator opens 
 
 ### 2. Connect a development host
 
-On Linux, prepare [Robonix and its CLI](docs/runtime.md) and the [EmbodiedOSWorld GPU environment](docs/simulation.md). Check that `rbnx version` works and create an empty project directory with `mkdir -p ~/Code/stargazer-demo`.
+On Linux, prepare [Robonix and its CLI](docs/runtime.md) and the [EmbodiedOSWorld GPU environment](docs/simulation.md). Install the [Atlas and MCP dependencies](docs/atlas.md). Check that `rbnx version` works and create an empty project directory with `mkdir -p ~/Code/stargazer-demo`.
 
 In the third tab of the Robonix panel, enter your SSH alias, remote project directory, CLI path, Robonix home and simulation Python interpreter. Use key authentication and a verified host key. Save the connection. Enable agent writes only for a trusted workspace. Build scripts run as your SSH user.
 
@@ -29,11 +48,13 @@ In the third tab of the Robonix panel, enter your SSH alias, remote project dire
 
 Open a new conversation and send this prompt.
 
-> Use only the Robonix plugin. Read the scene tutorial with robonix_docs. Create the Stargazer scaffold with robonix_lesson and write the missing decision function. Have TIAGo enter the club from the street and take the lift to the second-floor lounge. Build and test skills/stargazer with robonix_project. Start twilight at 18:26 with the lights on, run lesson.run and report the actions and final height.
+> Use only the Robonix plugin. Read the scene tutorial with robonix_docs. Create the Stargazer scaffold with robonix_lesson and write the missing decision function. Have TIAGo enter the club from the street and take the lift to the second-floor lounge. Validate, build and test skills/stargazer with robonix_project. Start twilight at 18:26 with the lights on, run lesson.run and report the actions and final height.
 
 The scaffold supplies the interface, provider, tests and route driver. The agent writes `next_action(stage, floor, moving, door)` in `skills/stargazer/stargazer/logic.py`. The function decides when to call, enter and leave the lift. The driver supplies the waypoints and reads the simulated lift sensors.
 
-![The first waypoint selected in the running simulation](assets/stage.png)
+![Mac desktop showing the decision trace with the street scene reset to its starting position](assets/workbench.png)
+
+*DeepSeek Harness on macOS after the run. The scene has been reset to the starting position.*
 
 ### 4. Check the result
 
@@ -45,19 +66,29 @@ approach → call → enter → ride → exit → done
 
 ![DSH test report and the second-floor map at arrival](assets/arrival.png)
 
-Reset the scene to repeat `lesson.run`. Use a fresh directory to regenerate the skill. The preview calls the built handler directly. It does not register with Atlas. See the [ROS 2 bridge](docs/bridge.md) for the separate library example.
+Reset the scene to repeat `lesson.run`. Use a fresh directory to regenerate the skill. To test registration and decision logic without a GPU, follow the [seven-case MCP check](docs/atlas.md).
 
-## Developer tools
+### 5. Run the same package on Go2
 
-| Tool | Use |
-| --- | --- |
-| `robonix_docs` | Look up interfaces, coding conventions and runtime behavior. |
-| `robonix_project` | Inspect revisions, create packages, generate interfaces, build and test. |
-| `robonix_runtime` | Build a deployment, start or stop it and inspect logs. |
-| `robonix_sim` | Load a scene, inspect the robot, set goals or reset the world. |
-| `robonix_lesson` | Create the Stargazer package, check decisions and run the preview. |
+Continue in the same chat.
 
-Use the camera and map for manual control. [Text and voice tasks](docs/client.md) require a separate Robonix Client connection to a deployment.
+> Keep the built Stargazer package, policy, manifest and waypoints unchanged. Stop our TIAGo simulation. Start twilight with robot="go2" at 18:26 with the lights on. Check the robot and initial height with sim.status. Run lesson.run without rebuilding. Compare the trace, final location and change in height with TIAGo.
+
+<img src="assets/tiago.jpg" width="49%" alt="TIAGo"> <img src="assets/go2.jpg" width="49%" alt="Go2">
+
+*Left to right — TIAGo and Go2. Both frames come from the same observer camera.*
+
+[Recorded run](docs/reuse.txt) · TIAGo finished at 3.402 m and Go2 at 3.720 m. Both reached the upstairs lounge with the same six decisions.
+
+The skill sees the same lift state on both runs. EmbodiedOSWorld translates velocity commands into wheel motion or a walking gait. Compare the **change in height** because Go2 starts with its body about 31 cm above ground. The [reuse test](tests/reuse.py) checks the source fingerprint, decisions, floor, lounge position and 3.4 m ascent on one Linux host.
+
+From the plugin checkout on the host, point the test at the project created in step 3. Use the same Robonix environment and stop your preview first.
+
+```sh
+export SIM_PYTHON=/path/to/embodiedosworld/.venv/bin/python
+export RBNX="$(command -v rbnx)"
+python3 tests/reuse.py /path/to/project
+```
 
 ## Development
 

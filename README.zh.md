@@ -15,7 +15,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 "$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.0.tgz"
 ```
 
-重启应用，从左栏打开 Robonix。在远程主机准备好[命令行工具](docs/runtime.md)、[仿真环境](docs/simulation.md)和空项目目录。在「设置」填写主机别名、项目路径、命令行程序、运行目录和仿真解释器路径。使用已核验主机密钥的免密连接。保存后，仅为可信项目开启智能体写入权限。
+重启应用，从左栏打开 Robonix。在远程主机准备好[技能运行依赖](docs/atlas.md)、[命令行工具](docs/runtime.md)、[仿真环境](docs/simulation.md)和空项目目录。在「设置」填写主机别名、项目路径、命令行程序、运行目录和仿真解释器路径。使用已核验主机密钥的免密连接。保存后，仅为可信项目开启智能体写入权限。
 
 ## 开发观星夜乘梯技能
 
@@ -25,8 +25,18 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 插件提供接口、测试和路线。智能体编写决策函数，根据任务阶段、楼层、轿厢运动状态和门状态选择动作。
 
-![街边出发](assets/stage.png)
+![复位后的街边场景](assets/workbench.png)
 
-本次运行通过四项测试。机器人从街边出发，呼梯、进梯、乘梯、出梯，到达二楼休息区，高度约 3.402 米。预览直接调用构建后的技能处理函数。若要再次执行，先重置场景。重新生成技能需另选空目录。
+本次运行通过四项测试。机器人从复位后的街边场景，呼梯、进梯、乘梯、出梯，到达二楼休息区，高度约 3.402 米。演示启动独立的 Atlas，发现并激活技能后，通过 MCP 发送实时楼层和门状态。技能选择动作，仿真适配程序按场景点位执行。若要再次执行，先重置场景。重新生成技能需另选空目录。
 
 ![二楼到达记录](assets/arrival.png)
+
+### 复用同一个技能包
+
+在刚才的会话里继续发送下面的要求。
+
+> 保留刚才构建的技能包、接口、决策代码和路线，不改代码，不重新构建。停止刚才的仿真，在相同时间和光照下换用四足机器人 Go2。确认机型，记录起始高度，再运行一次乘梯技能。比较两台机器人的动作、终点和上升高度。
+
+两台机器人共用一个决策服务接口。仿真器分别控制轮式底盘和四足步态。两者的机身原点不同，比较时看各自上升的高度。两次仿真都在同一台 Linux 主机上运行。
+
+<img src="assets/tiago.jpg" width="49%" alt="TIAGo"> <img src="assets/go2.jpg" width="49%" alt="Go2">

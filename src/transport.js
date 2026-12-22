@@ -46,6 +46,10 @@ export function request(cfg,action,args={},agent=false){
  if(action==='sim.start'){
   if(!['indoor','library','twilight','custom'].includes(args.scene??'library'))throw Error('Unknown scene')
   data.scene=args.scene??'library'
+  if(args.robot!==undefined){
+   if(data.scene!=='twilight'||!['tiago','go2'].includes(args.robot))throw Error('Choose tiago or go2 for twilight')
+   data.robot=args.robot
+  }
   if(data.scene==='twilight'){
     data.scene='custom'
     data.preset='twilight'
@@ -60,6 +64,7 @@ export function request(cfg,action,args={},agent=false){
  if(action==='lesson.create'){
    const base=new URL('../examples/stargazer/',import.meta.url)
    data.files={}
+   data.files['scripts/waypoints.json']=readFileSync(new URL('scripts/waypoints.json',base),'utf8')
    for(const file of readdirSync(base,{recursive:true})){
      if(!/^(scripts|stargazer|capabilities|tests)\/.*\.(sh|py|toml|msg|srv)$|^package_manifest.yaml$/.test(file)||file==='stargazer/logic.py')continue
      data.files[file]=readFileSync(new URL(file,base),'utf8')
@@ -93,9 +98,51 @@ export function script(action,data){
   'f=tempfile.TemporaryFile()','f.write(base64.b64decode("'+Buffer.from(JSON.stringify(data)).toString('base64')+'"))','f.seek(0)','os.dup2(f.fileno(),0,inheritable=True)',
   'os.execv(sys.executable,[sys.executable,"-B",str(file),"'+action+'"])','PY',''].join('\n')
 }
+const opts=['-T','-o','BatchMode=yes','-o','ForwardAgent=no','-o','ClearAllForwardings=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','-o','ControlMaster=auto','-o','ControlPersist=45','-o','ControlPath=~/.ssh/robonix-%C','-o','UserKnownHostsFile=~/.ssh/known_hosts ~/.config/robonix-dsh/known_hosts']
+// Keep a single demand-driven SSH channel. At most one JPEG is in flight.
+// An idle panel releases its channel without touching the simulation.
+let stream
+function nextFrame(host,camera='auto'){
+ if(stream?.host!==host || stream.pending)stream?.close()
+ if(!stream){
+  const reader = `import sys,json,socket,os
+for line in sys.stdin:
+ with socket.socket(socket.AF_UNIX) as s:
+  s.settimeout(15)
+  s.connect(os.path.expanduser("~/.local/state/robonix-dsh/simulation.sock"))
+  s.sendall(line.encode())
+  print(s.makefile("rb").read().decode(),flush=True)`
+  const child=spawn('/usr/bin/ssh',[...opts,'--',host,"python3 -u -c '"+reader+"'"])
+  let buf='',err='',timer
+  const channel=stream={host,child,close(message){
+   if(channel===stream)stream=null
+   clearTimeout(timer)
+   child.kill()
+   channel.pending?.reject(Error(message||err||'Frame channel closed'))
+   channel.pending=null
+  },arm(ms){clearTimeout(timer);timer=setTimeout(()=>channel.close('Frame timeout'),ms);timer.unref()}}
+  child.on('error',e=>channel.close(e.message))
+  child.on('close',()=>channel.close())
+  child.stdin.on('error',e=>channel.close(e.message))
+  child.stderr.on('data',b=>{err=(err+b).slice(-500)})
+  child.stdout.on('data',b=>{
+   buf+=b
+   if(buf.length>3000000)return channel.close('Oversized frame')
+   if(!buf.endsWith('\n')||!channel.pending)return
+   try{channel.pending.resolve(JSON.parse(buf))}catch{return channel.close('Malformed frame')}
+   channel.pending=null
+   buf=''
+   channel.arm(4000)
+  })
+ }
+ return new Promise((resolve,reject)=>{
+  stream.pending={resolve,reject}
+  stream.arm(20000)
+  stream.child.stdin.write(JSON.stringify(['sim.frame',{camera}])+'\n')
+ })
+}
 function sshb(host,script,timeout,signal){
  return new Promise((resolve,reject)=>{
-  const opts=['-T','-o','BatchMode=yes','-o','ForwardAgent=no','-o','ClearAllForwardings=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','-o','ControlMaster=auto','-o','ControlPersist=45','-o','ControlPath=~/.ssh/robonix-%C','-o','UserKnownHostsFile=~/.ssh/known_hosts ~/.config/robonix-dsh/known_hosts']
   const child=spawn('/usr/bin/ssh',[...opts,'--',host,'bash -seuo pipefail'],{timeout,signal})
   let out='',err=''
   child.stdout.on('data',b=>{out+=b;if(out.length>2000000)child.kill()})
@@ -121,6 +168,8 @@ export async function call(action,args={},agent=false,signal){
   const cfg=load()
   if(action==='config.get'&&!agent)return {ok:true,config:cfg}
   const data=request(cfg,action,args,agent)
+  if(action==='sim.frame'&&!agent)return await nextFrame(cfg.host,data.camera)
+  if(action==='sim.stop')stream?.close()
   return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='runtime.build'||action==='lesson.run'?600000:90000,signal)
  }catch(e){return {ok:false,error:e.message}}
 }
