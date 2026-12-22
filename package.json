@@ -22,7 +22,8 @@
     "assets/icon.svg",
     "examples",
     "docs",
-    "assets/wordmark.svg"
+    "assets/wordmark.svg",
+    "knowledge"
   ],
   "dsh": {
     "bundle": {

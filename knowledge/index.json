@@ -1,0 +1,53 @@
+{
+  "revision": "c95ae5e06562d97c59b07af1350911791223b3fa",
+  "topics": [
+    {
+      "title": "系统架构与任务执行",
+      "keywords": "架构 介绍 原理 简介 概览 系统 组件 什么是 任务 流程 规划 architecture overview task rtdl pilot executor liaison keystone sentinel scene soma atlas nexus chronos scribe vitals",
+      "text": "Robonix 是具身智能操作系统。按设计，Liaison 接收任务并通过 Keystone 验证身份。Pilot 检查模型生成的 RTDL 程序，交给 Executor 执行，Sentinel 负责监控。Scene 维护语义和空间地图。Soma 用 URDF 描述几何与坐标系，用 YAML 描述部件树和硬件能力。Atlas 管理能力目录，Nexus、Chronos、Scribe、Vitals 分别负责消息、时间、日志与健康。具体部署中有哪些组件要查部署清单和实时注册情况。",
+      "sources": ["README.md#design-of-robonix", "AGENTS.md"]
+    },
+    {
+      "title": "能力、契约与提供者",
+      "keywords": "能力 契约 接口 抽象 区别 原语 服务 分类 capability contract primitive service provider atlas idl toml",
+      "text": "capability 是接口，contract 规定接口的形态。primitive 封装单项感知或执行功能，service 提供可复用的软件功能，skill 把学习模型或算法流程封装为可执行单元。三类提供者启动时向 Atlas 注册。调用方依赖版本化契约，便于替换实现。查找已有 TOML 契约可从 capabilities/{primitive,service,system}/ 入手，共享 IDL 在 capabilities/lib/。",
+      "sources": ["README.md#design-of-robonix", "AGENTS.md"]
+    },
+    {
+      "title": "编写技能包与本地验证",
+      "keywords": "技能 开发技能 编写 写一个 新建 创建 自定义 实现 示例 模板 打包 技能包 skill skills authoring create template package package_manifest.yaml manifest config.spec",
+      "text": "从 https://github.com/syswonder/template-rbnx 克隆模板，内含可脱离真机运行的 mock primitive、service 和 skill。以模板中的 skill 为起点，在包目录维护 package_manifest.yaml、config.spec、构建和启动脚本、实现及可选的能力定义。清单核对 manifestVersion、package、build、start、capabilities 和 depends。examples/test_ci/skills/test_skills 的 capabilities 为空，仅用于核对字段。按模板将 .env.example 复制为 .env，在本地填写三项 VLM 设置，导入环境后依次运行 rbnx build、rbnx boot。在另一终端用 rbnx caps 核实注册，再用 rbnx chat 验证调用。",
+      "sources": ["README.md#quick-development", "examples/test_ci/skills/test_skills/package_manifest.yaml"]
+    },
+    {
+      "title": "Python Skill 实现与生命周期",
+      "keywords": "技能 编写 实现 注册 生命周期 激活 通道 开发技能 python sdk robonix_api skill skills grpc mcp driver active inactive provider namespace connect_channel",
+      "text": "使用 robonix_api.Skill，按契约设置 id 和 namespace。用 on_init、on_activate、on_deactivate、on_shutdown 绑定生命周期处理函数，用 provides_grpc 或 provides_mcp 绑定相应契约的处理函数。gRPC topic 需在 bootstrap() 或 run() 前注册。通常省略清单里的 Driver，由框架自动选择共享 robonix/lifecycle/driver。每个提供者必须暴露恰好一个完整 Driver，检查 REGISTERED → INACTIVE → ACTIVE。消费其他能力用 connect_channel()，旧 connect_capability() 已弃用。",
+      "sources": ["pylib/robonix-api/README.md"]
+    },
+    {
+      "title": "源码开发规范与检查",
+      "keywords": "开发 开发规范 规范 贡献 代码 风格 测试 编译 rust cargo python uv convention conventions development contributing test lint make",
+      "text": "在上游仓库开发时先读 AGENTS.md 和 .agents/guidelines/，术语以 docs/docs/developer-guide.md 为准。优先复用现有实现。变更 system/* 或 tools/* 中的 Rust 成员功能时同步维护该成员 README.md。在仓库根目录用 make build 构建，make check 检查格式和 Clippy，cargo test --workspace --all-targets 跑测试。Python 工作区用 uv sync，同步后再查各服务 scripts/build.sh 的包级步骤。",
+      "sources": ["AGENTS.md", ".agents/guidelines/README.md"]
+    },
+    {
+      "title": "运行时与部署",
+      "keywords": "启动 运行 运行时 仿真部署 部署 构建 停止 清单 runtime deploy boot shutdown rbnx build robonix_manifest.yaml deployment.lock",
+      "text": "以目标部署的 robonix_manifest.yaml 为准。用 rbnx build -f <清单路径> 构建部署，或用 rbnx build -p <包路径> 单独构建包。rbnx boot -f <清单路径> 启动整套部署。清单目录下 rbnx-boot/deployment.lock 记录请求与实际解析结果，启动进程前就会写入，不能据此判断服务已就绪。用 rbnx caps -v 核对注册。结束自己启动的整套部署可用 rbnx shutdown。",
+      "sources": ["tools/rbnx/README.md", "services/client_gateway/README.md"]
+    },
+    {
+      "title": "Robonix Client 与 Gateway 连接",
+      "keywords": "客户端 连接 手机 安卓 控制 面板 相机 client robonix-client gateway client_gateway android studio perception control ros 7860 7870",
+      "text": "电脑端用 uv tool install --python 3.11 git+https://github.com/syswonder/robonix-client.git 安装，再用 robonix-client --robot-host ROBOT_IP 指向机器人，在本机打开 http://127.0.0.1:7860。Android 端在 Settings 填 Robot Host，保存并连接。看不到面板或控制数据时，检查部署是否包含 services/client_gateway、ROS 2 环境与 Python 是否匹配、Gateway 能否访问 Atlas 和提供者。Gateway 默认监听所有接口的 7870 端口，可访问数据并控制底盘，仅在可信网络使用。",
+      "sources": ["README.md#use-robonix-client", "services/client_gateway/README.md"]
+    },
+    {
+      "title": "调试注册、工具可见性与日志",
+      "keywords": "调试 排查 故障 诊断 日志 错误 失败 看不到 找不到 不可用 未注册 排错 无法 报错 debug debugging troubleshoot logs caps tools channels contracts scribe mcp",
+      "text": "先用 rbnx contracts 查已加载的契约，再用 rbnx caps -v 查 Atlas 当前注册。若已注册但模型找不到工具，用 rbnx tools 查 Pilot 可见的 MCP 能力。用 rbnx channels 查已打开的调用通道。回到部署目录用 rbnx logs --list-tags 查标签，再用 rbnx logs -t <标签> -f 跟踪，默认日志在 ./rbnx-boot/logs。对照启动时的传输声明与注册差异警告，这些警告本身不会让启动失败。",
+      "sources": ["tools/rbnx/README.md"]
+    }
+  ]
+}

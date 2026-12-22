@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/skill/arrival/check"
+version = "1"
+kind = "skill"
+idl = "arrival/srv/Check.srv"
+description = "Check planar distance to the goal against an inclusive radius in metres."
+
+[mode]
+type = "rpc"

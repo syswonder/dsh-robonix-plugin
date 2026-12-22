@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/skill/stargazer/next_action"
+version = "1"
+kind = "skill"
+idl = "stargazer/srv/NextAction.srv"
+description = "Select the next step from Club Street to the second-floor stargazing lounge via the lift."
+
+[mode]
+type = "rpc"

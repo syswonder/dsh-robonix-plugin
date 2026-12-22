@@ -1,0 +1,14 @@
+manifestVersion: 1
+package:
+  name: robonix.skill.arrival
+  version: 0.1.0
+  description: Check whether a robot is within a goal radius in metres.
+  tags: [skill, example]
+  maintainers: [Example Maintainer <example@example.com>]
+  license: Apache-2.0
+build: bash scripts/build.sh
+start: bash scripts/start.sh
+capabilities:
+  - name: robonix/skill/arrival/check
+    transport: mcp
+depends: []
