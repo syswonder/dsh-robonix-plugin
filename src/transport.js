@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto'
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
 const defaults = { host:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
-export const actions = ['connect','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
+export const actions = ['lesson.run','lesson.create','lesson.write','lesson.check','connect','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
 const readOnly = new Set(['project.status','project.logs','project.list','connect','sim.status','sim.frame','runtime.status','runtime.logs'])
 export function normalize(input) {
  const cfg={...defaults}
@@ -35,13 +35,42 @@ export function request(cfg,action,args={},agent=false){
  }
  delete data.host
  delete data.agentWrite
+ if(action==='sim.frame'&&['observer','head_camera','auto'].includes(args.camera))data.camera=args.camera
  if(action==='sim.goal'){
-  if(!Number.isFinite(args.x)||!Number.isFinite(args.y))throw Error('Invalid goal')
-  Object.assign(data,{x:args.x,y:args.y})
+  if([1,2].includes(args.liftFloor))data.liftFloor=args.liftFloor
+  else{
+    if(!Number.isFinite(args.x)||!Number.isFinite(args.y))throw Error('Invalid goal')
+    Object.assign(data,{x:args.x,y:args.y})
+  }
  }
  if(action==='sim.start'){
-  if(!['indoor','library'].includes(args.scene??'library'))throw Error('Unknown scene')
+  if(!['indoor','library','twilight','custom'].includes(args.scene??'library'))throw Error('Unknown scene')
   data.scene=args.scene??'library'
+  if(data.scene==='twilight'){
+    data.scene='custom'
+    data.preset='twilight'
+    data.sceneSpec=JSON.parse(readFileSync(new URL('../examples/twilight/scene.json',import.meta.url)))
+    if(args.time)data.sceneSpec.light.time=args.time
+    if(typeof args.lamps==='boolean')data.sceneSpec.light.lamps=args.lamps
+  }else if(data.scene==='custom'){
+    data.sceneSpec=typeof args.sceneJSON==='string'?JSON.parse(args.sceneJSON):args.sceneSpec
+    if(!data.sceneSpec||JSON.stringify(data.sceneSpec).length>32000)throw Error('Expected scene.v1 JSON')
+  }
+ }
+ if(action==='lesson.create'){
+   const base=new URL('../examples/stargazer/',import.meta.url)
+   data.files={}
+   for(const file of readdirSync(base,{recursive:true})){
+     if(!/^(scripts|stargazer|capabilities|tests)\/.*\.(sh|py|toml|msg|srv)$|^package_manifest.yaml$/.test(file)||file==='stargazer/logic.py')continue
+     data.files[file]=readFileSync(new URL(file,base),'utf8')
+   }
+ }
+ if(action==='lesson.write'){
+   if(typeof args.code!=='string'||args.code.length>4096)throw Error('Expected Python source')
+   data.code=args.code
+ }
+ if(action==='lesson.check'){
+   Object.assign(data,{stage:args.stage,floor:args.floor,moving:args.moving,door:args.door})
  }
  if(action==='project.new'){
   if(!/^[a-zA-Z][\w-]{0,63}$/.test(args.name||'')||!['skill','primitive','service'].includes(args.kind))throw Error('Invalid package')
@@ -61,7 +90,7 @@ export function script(action,data){
   'if not file.exists():',
   ' with tempfile.NamedTemporaryFile(dir=root,delete=False) as f:f.write(base64.b64decode("'+src.toString('base64')+'"))',
   ' os.replace(f.name,file)',
-  'r,w=os.pipe()','os.write(w,base64.b64decode("'+Buffer.from(JSON.stringify(data)).toString('base64')+'"))','os.close(w)','os.dup2(r,0)',
+  'f=tempfile.TemporaryFile()','f.write(base64.b64decode("'+Buffer.from(JSON.stringify(data)).toString('base64')+'"))','f.seek(0)','os.dup2(f.fileno(),0,inheritable=True)',
   'os.execv(sys.executable,[sys.executable,"-B",str(file),"'+action+'"])','PY',''].join('\n')
 }
 function sshb(host,script,timeout,signal){
@@ -92,6 +121,6 @@ export async function call(action,args={},agent=false,signal){
   const cfg=load()
   if(action==='config.get'&&!agent)return {ok:true,config:cfg}
   const data=request(cfg,action,args,agent)
-  return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='runtime.build'?600000:90000,signal)
+  return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='runtime.build'||action==='lesson.run'?600000:90000,signal)
  }catch(e){return {ok:false,error:e.message}}
 }

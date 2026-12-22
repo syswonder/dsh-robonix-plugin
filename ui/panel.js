@@ -123,15 +123,28 @@ export function mount(root, call) {
   picker.setAttribute('aria-label','仿真场景')
   element(picker,'option',null,'室内 · 内置').value = 'indoor'
   element(picker,'option',null,'图书馆 · EOW TIAGo').value = 'library'
-  picker.value='library'
+  element(picker,'option',null,'星空夜场 · 室外至二楼').value='twilight'
+  picker.value='twilight'
   const start = button(controls,'启动仿真',()=>command('sim.start',{scene:picker.value}),'play','primary')
   const pause = button(controls,'暂停',simAction('pause'),'pause')
   const resume = button(controls,'继续',simAction('resume'),'play','primary')
   const reset = button(controls,'重置',simAction('reset'),'reset')
   const stop = button(controls,'停止',simAction('stop'),'stop','danger')
   button(controls,'刷新',simAction('status'),'run')
+  const poster=box(pages.sim,'poster')
+  const cover=element(poster,'img')
+  const posterLabel=element(poster,'strong')
+  span(poster,'场景预览','preview')
+  picker.onchange=()=>{
+    cover.src=previews[picker.value]
+    posterLabel.textContent={library:'图书馆',indoor:'室内测试场',twilight:'星空夜场'}[picker.value]
+  }
+  picker.onchange()
   const views = box(pages.sim,'views')
   const rgb = card(views,'机器人视角','cam')
+  const camera=element(controls,'select','camera')
+  camera.setAttribute('aria-label','相机视角')
+  for(const [label,val] of [['自动视角','auto'],['全景','observer'],['第一视角','head_camera']])element(camera,'option',null,label).value=val
   const engine=span(rgb.head,'','caption')
   const screen = box(rgb.section,'screen')
   const img = element(screen,'img')
@@ -150,10 +163,20 @@ export function mount(root, call) {
     span(group,label)
     return element(group,'strong',null,'—')
   })
+  metrics.append(engine)
   const target = box(pages.sim,'row goal')
   const goal = span(target,'目标未设置','grow')
   span(target,'在地图上点击或拖动设置目标','caption')
   const expand=button(plan.head,'放大',()=>{expand.lastChild.textContent=views.classList.toggle('big')?'缩小':'放大'})
+  const travel=box(pages.sim,'travel')
+  const routeHead=box(travel,'row')
+  element(routeHead,'strong','grow','星空夜场接引')
+  const where=span(routeHead,'','caption')
+  const route=box(travel,'rail')
+  const stops=['街边','一楼大厅','电梯','二楼会场'].map(t=>span(route,t))
+  const drive=box(travel,'row')
+  button(drive,'呼梯',()=>command('sim.goal',{liftFloor:1}))
+  button(drive,'去二楼',()=>command('sim.goal',{liftFloor:2}))
   const chat=box(pages.sim,'chat')
   const ch=box(chat,'row')
   element(ch,'strong','grow','Robonix Client')
@@ -206,7 +229,7 @@ export function mount(root, call) {
     try{
       const r=await request('activity',{})
       if(!alive||!r.ok)return
-      const items=r.entries.filter(e=>e.agent||!['connect','config.save'].includes(e.action)).slice(0,6)
+      const items=r.entries.filter(e=>e.agent||!['connect','config.save'].includes(e.action)).slice(0,4)
       history.hidden=!items.length
       const key=JSON.stringify(items)
       if(last===key)return
@@ -215,7 +238,8 @@ export function mount(root, call) {
         const row=box(feed,'entry')
         element(row,'time',null,new Date(e.time).toTimeString().slice(0,8))
         span(row,e.agent?'DSH':'手动')
-        element(row,'code',null,e.action)
+        const label={'lesson.run':'执行跨层接引','lesson.create':'创建技能包','lesson.write':'编写技能逻辑','project.test':'运行测试','project.build':'构建功能包','sim.start':'加载场景','sim.status':'读取仿真状态','project.list':'读取项目','sim.goal':'设定目标','sim.reset':'重置场景','sim.pause':'暂停仿真','sim.stop':'停止仿真','sim.resume':'继续仿真','runtime.status':'读取部署状态'}[e.action]||e.action
+        element(row,'span',null,label).title=e.action
         span(row,e.state)
       }
       if(!busy&&active==='sim'&&items.some(e=>e.agent&&e.action.startsWith('sim.')&&e.state==='完成')){
@@ -250,12 +274,16 @@ export function mount(root, call) {
         else el.value=saved[k]||''
       }
     }
-    await command('runtime.status')
+    const rstatus=await command('runtime.status');if(rstatus?.ok)terminal.section.hidden=true
   }
   const tools = box(project.section,'row actions')
+  const more=element(project.section,'details','create')
+  element(more,'summary',null,'接口开发与测试')
+  const advanced=box(more,'row actions')
   for (const [id,label,symbol] of [['validate','校验','check'],['codegen','生成代码','code'],['build','构建','sim'],['test','测试','check'],['start','启动','play'],['stop','停止','stop'],['status','状态','run'],['logs','日志','log']])
-    button(tools,label,()=>command('project.'+id),symbol)
-  const create = card(pages.run,'新建组件','plus')
+    button(['validate','codegen','test'].includes(id)?advanced:tools,label,()=>command('project.'+id),symbol,id==='start'?'primary':id==='stop'?'danger':'')
+  const create = {section:element(pages.run,'details','create')}
+  element(create.section,'summary',null,'新建原语、服务或技能')
   const form = box(create.section,'row actions')
   const kind = element(form,'select')
   kind.setAttribute('aria-label','组件类型')
@@ -348,13 +376,21 @@ export function mount(root, call) {
   function render(s) {
     state = s
     const running = !!s.running; engine.textContent=s.renderer==='filament'?'Filament · '+s.device.replace('NVIDIA GeForce ',''):''; views.hidden=metrics.hidden=target.hidden=!running
+    camera.hidden=!running||!s.preset
+    poster.hidden=running
+    travel.hidden=!running||!s.lift||!s.preset
+    if(!travel.hidden){
+      where.textContent=s.lift.floor+' F  ·  '+(s.lift.moving?'运行中':s.lift.door==='open'?'门已开':s.lift.door==='closed'?'门已关':'开关门中')
+      const phase=s.x>5.2?2:s.z>2?3:s.x>2?1:0
+      stops.forEach((e,i)=>e.className=i===phase?'current':i<phase?'past':'')
+    }
     start.hidden = picker.hidden = running
     pause.hidden = !running || !!s.paused
     resume.hidden = !running || !s.paused
     reset.hidden = stop.hidden = !running
     simBadge.textContent = running ? (s.paused?'已暂停':'运行中') : s.running === false?'已停止':'状态未知'
     simBadge.classList.toggle('live',running && !s.paused)
-    scene.textContent = running ? (s.scene==='library'?'TIAGo  /  图书馆':'室内') : ''
+    scene.textContent = running ? (s.scene==='library'?'图书馆':s.scene==='custom'?'TIAGo':'室内') : ''
     if (!running) {
       frameNotice.textContent = ''
       dragging = null
@@ -385,7 +421,7 @@ export function mount(root, call) {
       if (polling || document.hidden) return schedule(400)
       polling = true
       const current = generation
-      const res = await request('sim.frame',{})
+      const res = await request('sim.frame',{camera:camera.value})
       polling = false
       if (!alive || current !== generation) return
       if (res.ok) {
@@ -410,7 +446,8 @@ export function mount(root, call) {
     clearTimeout(timer)
     lock(true)
     alert.textContent = ''
-    terminal.section.hidden = false
+    terminal.section.hidden = id.startsWith('sim.')||id==='connect'
+    if(id==='sim.start')simBadge.textContent='加载中…'
     actionLabel.textContent = id
     output.textContent = '正在执行…'
     const res = await request(id,args)
@@ -440,7 +477,7 @@ export function mount(root, call) {
       terminal.section.hidden = !res.output
     }
     lock(false);clientState()
-    if(id==='connect'||id.startsWith('sim.'))terminal.section.hidden=res.ok
+    if(id==='connect'||id.startsWith('sim.'))terminal.section.hidden=true
     schedule(0)
     return res
   }

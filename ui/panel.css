@@ -52,3 +52,39 @@ canvas{width:100%;aspect-ratio:1.4;touch-action:none;display:block;cursor:crossh
 .entry time{color:var(--muted);font-family:ui-monospace,monospace}
 .entry span:last-child{margin-left:auto;color:var(--muted)}
 @container(max-width:450px){.brand{padding:9px 6px}.wordmark{width:75px}.brand button{padding:4px 5px}.toolbar button svg,.host svg,.goal .caption{display:none}main{padding-inline:9px}}
+.brand{border:0;padding:13px 16px 8px}
+.brand nav{gap:5px}
+.brand nav button{font-size:13px;padding:5px 11px;border-radius:8px}
+.wordmark{width:104px}
+.toolbar{padding:9px 0 13px}
+.poster{aspect-ratio:16/9;border-radius:12px;position:relative;overflow:hidden}
+.poster img{width:100%;height:100%;object-fit:cover}
+.poster strong,.preview{position:absolute;left:17px;color:white;text-shadow:0 1px 6px #0009}
+.poster strong{bottom:15px;font-size:21px;font-weight:530}
+.preview{bottom:49px;font-size:11px}
+.poster:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 50%,#0006)}
+.poster strong,.preview{z-index:1}
+.poster+.views[hidden]~.chat{margin-top:15px}
+.metrics{align-items:center;font-size:11px;gap:8px}
+.metrics .caption{margin-left:auto;font-size:11px}
+.goal{font-size:11px}
+.rail{display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px}
+.rail span{display:flex;align-items:center;color:var(--muted);font-size:12px;gap:6px}
+.rail span:not(:last-child){flex:1}
+.rail span:not(:last-child):after{content:"";flex:1;height:1px;background:var(--line);margin:0 8px}
+.rail span:before{content:"";width:6px;height:6px;background:var(--line);border-radius:50%}
+.rail .current{color:var(--accent);font-weight:600}
+.rail .current:before{background:var(--accent);box-shadow:0 0 0 4px var(--tint)}
+.rail .past:before{background:var(--green)}
+.travel{padding:13px 0 7px;border-top:1px solid var(--line)}
+.travel button,.chat .row:first-child button{font-size:12px;color:var(--accent)}
+.entry{gap:13px}
+.history strong{display:block;margin-bottom:6px;font-weight:550}
+.create{font-size:12px;color:var(--muted);padding:10px 0}
+summary{cursor:pointer}
+.card:first-child{border-top:0}
+.head{padding-top:5px}
+.actions{gap:5px}
+.actions button{font-size:12px;padding:6px 10px}
+.pick{padding:9px}
+@container(max-width:420px){.brand nav button{font-size:12px;padding:4px 5px}.wordmark{width:70px}.brand{padding-inline:7px}.actions button svg,.metrics .caption{display:none}.toolbar{gap:3px}.toolbar select{max-width:48%}}

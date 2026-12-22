@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -53,6 +54,31 @@ class SimulationTest(unittest.TestCase):
         self.assertLess(abs(reset["x"]), 0.01)
         self.assertIn("image", call("frame"))
         self.assertFalse(call("stop")["running"])
+
+    def test_twilight_route(self):
+        self.assertFalse(call("status")["running"])
+        self.addCleanup(call, "stop")
+        example = SCRIPT.parents[1] / "examples/twilight"
+        scene = json.loads((example / "scene.json").read_text())
+        state = call("start", simPython=str(PYTHON), scene="custom", sceneSpec=scene)
+        self.assertTrue(state["ok"], state)
+        self.assertEqual(state["light"]["phase"], "twilight")
+        self.assertIn("image", call("frame"))
+        for step in json.loads((example / "route.json").read_text()):
+            state = call("goal", **step)
+            deadline = time.monotonic() + 40
+            while True:
+                self.assertTrue(state["ok"], state)
+                if "goal" in step:
+                    if math.dist((state["x"], state["y"]), step["goal"]) < 0.05:
+                        break
+                elif state["lift"] == dict(floor=step["liftFloor"], moving=False, door="open"):
+                    break
+                self.assertLess(time.monotonic(), deadline, step)
+                time.sleep(0.1)
+                state = call("status")
+        self.assertAlmostEqual(state["z"], 3.4, delta=0.03)
+        self.assertIn("image", call("frame"))
 
     def test_indoor(self):
         self.exercise("indoor")

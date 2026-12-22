@@ -1,0 +1,264 @@
+{
+  "schema": "scene.v1",
+  "ground": "paving",
+  "light": {
+    "time": "17:33",
+    "date": "2026-09-22",
+    "lamps": true,
+    "exposure": 0.95
+  },
+  "blocks": [
+    {
+      "block": "building",
+      "name": "club",
+      "at": [
+        5,
+        1.2
+      ],
+      "options": {
+        "rise": 0,
+        "floors": [
+          {
+            "rooms": {
+              "lobby": {
+                "x": [
+                  -3,
+                  3
+                ],
+                "y": [
+                  -3,
+                  3
+                ],
+                "windows": [
+                  "south",
+                  "north",
+                  "west"
+                ]
+              }
+            },
+            "doors": [
+              {
+                "from": "outside",
+                "to": "lobby",
+                "kind": "automatic_door",
+                "side": "west",
+                "at": -1.2
+              }
+            ]
+          },
+          {
+            "rooms": {
+              "lounge": {
+                "x": [
+                  -3,
+                  3
+                ],
+                "y": [
+                  -3,
+                  3
+                ],
+                "windows": [
+                  "west",
+                  "south",
+                  "north"
+                ]
+              }
+            },
+            "doors": []
+          }
+        ],
+        "elevators": [
+          {
+            "at": [
+              1.6,
+              -1.2
+            ],
+            "turn": -90,
+            "hold": 10
+          }
+        ]
+      }
+    },
+    {
+      "block": "plant",
+      "name": "palm",
+      "at": [
+        1,
+        2
+      ]
+    },
+    {
+      "block": "sofa",
+      "name": "sofa",
+      "on": "club:lounge",
+      "at": [
+        -1,
+        2
+      ]
+    },
+    {
+      "block": "plant",
+      "name": "fern",
+      "on": "club:lounge",
+      "at": [
+        1,
+        2
+      ]
+    },
+    {
+      "block": "cafe",
+      "name": "plaza_0",
+      "at": [
+        3,
+        10
+      ],
+      "turn": -35
+    },
+    {
+      "block": "tree",
+      "name": "plaza_1",
+      "at": [
+        -2,
+        4
+      ],
+      "turn": 0
+    },
+    {
+      "block": "bench",
+      "name": "plaza_2",
+      "at": [
+        0.4,
+        3.7
+      ],
+      "turn": -40
+    },
+    {
+      "block": "tree",
+      "name": "plaza_3",
+      "at": [
+        7,
+        -4
+      ],
+      "turn": 0
+    },
+    {
+      "block": "hedge",
+      "name": "plaza_4",
+      "at": [
+        3.7,
+        -2.55
+      ],
+      "turn": 0
+    },
+    {
+      "block": "street_lamp",
+      "name": "plaza_5",
+      "at": [
+        3.65,
+        -3.95
+      ],
+      "turn": 0
+    },
+    {
+      "block": "apartments",
+      "name": "plaza_6",
+      "at": [
+        24,
+        -6
+      ],
+      "turn": -90
+    },
+    {
+      "block": "garden_table",
+      "name": "plaza_7",
+      "at": [
+        -2,
+        1.7
+      ],
+      "turn": 0
+    },
+    {
+      "block": "plant",
+      "name": "plaza_8",
+      "at": [
+        1.25,
+        -1.4
+      ],
+      "turn": 0
+    },
+    {
+      "block": "armchair",
+      "name": "seat",
+      "on": "club:lobby",
+      "at": [
+        -0.7,
+        1.5
+      ],
+      "turn": -30
+    },
+    {
+      "block": "plant",
+      "name": "potted",
+      "on": "club:lobby",
+      "at": [
+        -1.8,
+        1.9
+      ]
+    },
+    {
+      "block": "bench",
+      "name": "rest",
+      "at": [
+        4.7,
+        -3.4
+      ]
+    },
+    {
+      "block": "tree",
+      "name": "far",
+      "at": [
+        10,
+        -7
+      ]
+    },
+    {
+      "block": "hedge",
+      "name": "garden",
+      "at": [
+        7,
+        -2.5
+      ]
+    },
+    {
+      "block": "plant",
+      "name": "upstairs",
+      "on": "club:lounge",
+      "at": [
+        -2.45,
+        -1.5
+      ]
+    },
+    {
+      "block": "hedge",
+      "name": "edge",
+      "at": [
+        8.3,
+        -5
+      ],
+      "turn": 90
+    }
+  ],
+  "camera": {
+    "eye": [
+      -6.45,
+      -5.65,
+      3.6
+    ],
+    "target": [
+      3.2,
+      0.3,
+      3.14
+    ],
+    "fov": 53
+  }
+}

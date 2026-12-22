@@ -47,7 +47,29 @@ def indoor():
     return model, data, boxes
 
 
-def obstacles(model, data):
+def custom_scene(spec):
+    # EOW also accepts Python block paths. Restrict input before calling EOW.
+    if not isinstance(spec, dict) or spec.keys() - {"schema", "ground", "room", "light", "blocks", "camera"}:
+        raise ValueError("Expected inline scene.v1 room or ground")
+    allowed = {"building", "road", "plant", "sofa", "coffee_table", "side_table",
+               "desk", "book", "counter", "cup", "mug", "open_shelf", "workstation",
+               "tree", "bench", "cafe", "apartments", "street_lamp", "hedge",
+               "garden_table", "planter_box", "vending_machine", "armchair"}
+    blocks = spec.get("blocks")
+    if not isinstance(blocks, list) or len(blocks) > 64:
+        raise ValueError("Expected up to 64 built-in blocks")
+    for item in blocks:
+        if not isinstance(item, dict) or item.get("block") not in allowed:
+            raise ValueError("Only approved built-in blocks are allowed")
+        if "options" in item and item["block"] != "building":
+            raise ValueError("Only building supports options in custom scenes")
+    if len(json.dumps(spec, allow_nan=False)) > 32768:
+        raise ValueError("Scene too large")
+    from embodiedosworld.scenes.files import read
+    return read(spec)
+
+
+def obstacles(model, data, bounds, level=0., custom=False):
     # World-space projections of physical furniture and walls, excluding TIAGo.
     root = model.body_rootid[model.body("base_link").id]
     boxes = set()
@@ -56,16 +78,19 @@ def obstacles(model, data):
             continue
         if not (model.geom_contype[i] or model.geom_conaffinity[i]):
             continue
+        body = model.body(model.geom_bodyid[i]).name
+        if custom and (":leaf_" in body or "_door_" in body):
+            continue  # Sliding doors are dynamic, not static walls.
         rot = data.geom_xmat[i].reshape(3, 3)
         x, y, z = data.geom_xpos[i] + rot @ model.geom_aabb[i, :3]
         w, h, k = abs(rot) @ model.geom_aabb[i, 3:]
         if (
-            z + k > 0.08
-            and z - k < 1.25
-            and x + w > -3.5
-            and x - w < 9.5
-            and y + h > -2
-            and y - h < 6.4
+            z + k > level + 0.08
+            and z - k < level + 1.25
+            and x + w > bounds[0]
+            and x - w < bounds[2]
+            and y + h > bounds[1]
+            and y - h < bounds[3]
         ):
             boxes.add(tuple(round(float(v), 3) for v in (x, y, w * 2, h * 2)))
     return sorted(boxes)
@@ -77,21 +102,42 @@ class World:
         self.paused = False
         self.route = []
         scene = request.get("scene") or "auto"
-        if scene not in ("auto", "library", "indoor"):
-            raise ValueError("scene must be auto, library or indoor")
+        if scene not in ("auto", "library", "indoor", "custom"):
+            raise ValueError("scene must be auto, library, custom or indoor")
+        self.scene = "library" if scene == "auto" else scene
+        self.preset = "twilight" if scene == "custom" and request.get("preset") == "twilight" else None
+        self.lift = None
+        self.level = 0.
         if scene != "indoor":
             import embodiedosworld
             from embodiedosworld.simulation import Simulation
 
             path = Path(embodiedosworld.__file__).resolve().parents[2] / "examples/ros2/library.json"
+            if scene == "custom":
+                path = custom_scene(request.get("sceneSpec"))
             self.sim = Simulation("tiago", scene=path)
             self.sim.step(1000)
             self.model, self.data = self.sim.model, self.sim.data
             self.bounds = [-3.5, -2, 9.5, 6.4]
-            self.boxes = obstacles(self.model, self.data)
+            if scene == "custom":
+                room = path.get("room", {"x": [-5, 10], "y": [-5, 8]})
+                self.bounds = [room["x"][0], room["y"][0], room["x"][1], room["y"][1]]
+                for name, part in self.sim.blocks.parts.items():
+                    if name.endswith(":elevator"):
+                        self.lift = part
+                        self.car = self.data.body(name + ":car")
+                        break
+            self.boxes = obstacles(self.model, self.data, self.bounds, custom=scene == "custom")
         else:
             self.model, self.data, self.boxes = indoor()
             self.bounds = [-4, -3, 4, 3]
+        self.init_renderer()
+        self.base = self.data.body("base_link")
+        self.start = self.data.time
+        self.goal = [0, 0]
+        self.grid()
+
+    def init_renderer(self):
         from embodiedosworld.rendering.filament import Filament
 
         info = subprocess.check_output(["vulkaninfo", "--summary"], text=True)
@@ -103,13 +149,13 @@ class World:
         self.renderer = Filament(self.model, self.data, 960, 540, preset="quality")
         if self.renderer.api != "vulkan" or "NVIDIA" not in self.device:
             raise RuntimeError(f"Expected NVIDIA Vulkan, got {self.renderer.api} {self.renderer.device}")
-        self.base = self.data.body("base_link")
-        self.start = self.data.time
-        self.goal = [0, 0]
+
+    def grid(self):
+        a, b, c, d = self.bounds
         self.cells = {
             (i, j)
-            for i in range(-20, 49)
-            for j in range(-15, 33)
+            for i in range(math.floor(a*5), math.ceil(c*5))
+            for j in range(math.floor(b*5), math.ceil(d*5))
             if self.free(i / 5, j / 5)
         }
 
@@ -120,7 +166,7 @@ class World:
 
     def free(self, x, y):
         a, b, c, d = self.bounds
-        r = 0.38 if self.sim else 0.32
+        r = 0.38 if self.scene == "library" else 0.32
         return (
             a + r < x < c - r
             and b + r < y < d - r
@@ -134,7 +180,20 @@ class World:
         x, y = self.base.xpos[:2]
         return float(x), float(y), math.atan2(self.base.xmat[3], self.base.xmat[0])
 
+    def call_lift(self, floor):
+        if not self.lift or type(floor) is not int or floor not in self.lift.stops:
+            raise ValueError("Unknown elevator stop")
+        if math.dist(self.pose()[:2], self.car.xpos[:2]) > 2.6:
+            raise ValueError("Approach the lift first")
+        self.lift.calls.add((floor, 0))
+
     def plan(self, x, y):
+        if self.lift:
+            if self.lift.state["moving"]:
+                raise ValueError("Wait for the elevator to stop")
+            self.level = round(float(self.base.xpos[2]) / self.lift.story) * self.lift.story
+            self.boxes = obstacles(self.model, self.data, self.bounds, self.level, True)
+            self.grid()
         if not self.free(x, y):
             raise ValueError("goal outside navigable area or too close to obstacle")
         px, py, _ = self.pose()
@@ -187,7 +246,7 @@ class World:
                 ]
                 mj.mj_step(self.model, self.data)
 
-    def state(self, frame=False):
+    def state(self, frame=False, camera="auto"):
         x, y, yaw = self.pose()
         result = dict(
             ok=True,
@@ -199,7 +258,11 @@ class World:
             goal=self.goal,
             time=self.data.time - self.start,
             bounds=self.bounds,
-            scene="library" if self.sim else "indoor",
+            scene=self.scene,
+            preset=self.preset,
+            z=float(self.base.xpos[2]),
+            lift=self.lift.state if self.lift else None,
+            light=self.sim.light.state if self.sim else None,
             obstacles=self.boxes,
             renderer="filament",
             backend=self.renderer.api,
@@ -209,7 +272,12 @@ class World:
             height=540,
         )
         if frame:
-            pixels = self.renderer.render(self.data, "head_camera")
+            if camera == "auto":
+                camera = "observer" if self.preset and x < 1.55 else "head_camera"
+            if camera not in ("head_camera", "observer"):
+                raise ValueError("Expected auto, observer or head_camera")
+            result["camera"] = camera
+            pixels = self.renderer.render(self.data, camera)
             out = io.BytesIO()
             Image.fromarray(pixels).save(out, "JPEG", quality=93, subsampling=0)
             result["image"] = base64.b64encode(out.getvalue()).decode()
@@ -242,7 +310,9 @@ def serve(request):
                         if action == "sim.stop":
                             conn.sendall(b'{"ok":true,"running":false}')
                             return
-                        if action == "sim.goal":
+                        if action == "sim.goal" and "liftFloor" in args:
+                            world.call_lift(args["liftFloor"])
+                        elif action == "sim.goal":
                             x, y = args.get("goal", [args.get("x"), args.get("y")])
                             world.plan(float(x), float(y))
                         elif action == "sim.reset":
@@ -254,7 +324,7 @@ def serve(request):
                             world.paused = action == "sim.pause"
                         elif action not in ("sim.start", "sim.status", "sim.frame"):
                             raise ValueError("unknown simulation action")
-                        reply = world.state(action == "sim.frame")
+                        reply = world.state(action == "sim.frame", args.get("camera", "auto"))
                     except Exception as exc:
                         reply = dict(ok=False, error=str(exc))
                     try:
@@ -313,7 +383,7 @@ def main(action, args):
                     "-B",
                     str(Path(__file__).resolve()),
                     "--serve",
-                    json.dumps({"scene": args.get("scene")}),
+                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset")}),
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=output,
