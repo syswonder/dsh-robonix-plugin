@@ -1,3 +1,4 @@
+import {sceneStore} from './scenes.js'
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -7,8 +8,8 @@ import { createHash, randomUUID } from 'node:crypto'
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
 const defaults = { host:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
-export const actions = ['lesson.run','lesson.create','lesson.write','lesson.check','connect','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
-const readOnly = new Set(['project.status','project.logs','project.list','connect','sim.status','sim.frame','runtime.status','runtime.logs'])
+export const actions = ['scene.list','scene.save','scene.read','scene.delete','sim.place','lesson.run','lesson.create','lesson.write','lesson.check','connect','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
+const readOnly = new Set(['scene.list','scene.read','project.status','project.logs','project.list','connect','sim.status','sim.frame','runtime.status','runtime.logs'])
 export function normalize(input) {
  const cfg={...defaults}
  for(const k of Object.keys(defaults)){
@@ -17,7 +18,7 @@ export function normalize(input) {
   if(v.length>512||/[\x00-\x1f]/.test(v))throw Error('Invalid '+k)
   if(v)cfg[k]=v
  }
- if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(cfg.host))throw Error('请填写 ~/.ssh/config 中的 SSH 主机别名')
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(cfg.host))throw Error('Enter an SSH alias from ~/.ssh/config')
  return cfg
 }
 function load(){
@@ -26,8 +27,8 @@ function load(){
 }
 export function request(cfg,action,args={},agent=false){
  if(!actions.includes(action)) throw Error('Unknown action')
- if(!cfg.host) throw Error('请先在连接设置中配置 SSH 主机')
- if(agent && !readOnly.has(action)&&!cfg.agentWrite)throw Error('Agent 写入权限未开启，请在 Robonix 连接设置中授权。')
+ if(!cfg.host) throw Error('Configure SSH in Settings first')
+ if(agent && !readOnly.has(action)&&!cfg.agentWrite)throw Error('Enable agent writes in Robonix Settings.')
  const data={...cfg}
  for(const key of ['package','manifest'])if(args[key]){
    if(typeof args[key]!=='string'||args[key].length>300||!/^\w[\w./-]*$/.test(args[key])||args[key].split('/').includes('..'))throw Error('Invalid path')
@@ -36,6 +37,11 @@ export function request(cfg,action,args={},agent=false){
  delete data.host
  delete data.agentWrite
  if(action==='sim.frame'&&['observer','head_camera','auto'].includes(args.camera))data.camera=args.camera
+ if(action==='sim.place'){
+   const {x,y,yaw=0}=args
+   if(![x,y,yaw].every(Number.isFinite))throw Error('Invalid pose')
+   Object.assign(data,{x,y,yaw})
+ }
  if(action==='sim.goal'){
   if([1,2].includes(args.liftFloor))data.liftFloor=args.liftFloor
   else{
@@ -47,7 +53,7 @@ export function request(cfg,action,args={},agent=false){
   if(!['indoor','library','twilight','custom'].includes(args.scene??'library'))throw Error('Unknown scene')
   data.scene=args.scene??'library'
   if(args.robot!==undefined){
-   if(data.scene!=='twilight'||!['tiago','go2'].includes(args.robot))throw Error('Choose tiago or go2 for twilight')
+   if(!['custom','twilight'].includes(data.scene)||!['tiago','go2'].includes(args.robot))throw Error('Choose tiago or go2 for twilight or custom')
    data.robot=args.robot
   }
   if(data.scene==='twilight'){
@@ -58,6 +64,11 @@ export function request(cfg,action,args={},agent=false){
     if(typeof args.lamps==='boolean')data.sceneSpec.light.lamps=args.lamps
   }else if(data.scene==='custom'){
     data.sceneSpec=typeof args.sceneJSON==='string'?JSON.parse(args.sceneJSON):args.sceneSpec
+    if(args.time||typeof args.lamps==='boolean'){
+      data.sceneSpec.light??={}
+      if(args.time)data.sceneSpec.light.time=args.time
+      if(typeof args.lamps==='boolean')data.sceneSpec.light.lamps=args.lamps
+    }
     if(!data.sceneSpec||JSON.stringify(data.sceneSpec).length>32000)throw Error('Expected scene.v1 JSON')
   }
  }
@@ -102,7 +113,7 @@ const opts=['-T','-o','BatchMode=yes','-o','ForwardAgent=no','-o','ClearAllForwa
 // Keep a single demand-driven SSH channel. At most one JPEG is in flight.
 // An idle panel releases its channel without touching the simulation.
 let stream
-function nextFrame(host,camera='auto'){
+function nextFrame(host,camera='auto',fly,drive){
  if(stream?.host!==host || stream.pending)stream?.close()
  if(!stream){
   const reader = `import sys,json,socket,os
@@ -138,7 +149,7 @@ for line in sys.stdin:
  return new Promise((resolve,reject)=>{
   stream.pending={resolve,reject}
   stream.arm(20000)
-  stream.child.stdin.write(JSON.stringify(['sim.frame',{camera}])+'\n')
+  stream.child.stdin.write(JSON.stringify(['sim.frame',{camera,fly,drive}])+'\n')
  })
 }
 function sshb(host,script,timeout,signal){
@@ -163,12 +174,22 @@ export async function call(action,args={},agent=false,signal){
    mkdirSync(dir,{recursive:true,mode:0o700})
    const tmp=file+'.'+randomUUID()
    writeFileSync(tmp,JSON.stringify(cfg,null,2),{mode:0o600});renameSync(tmp,file)
-   return {ok:true,config:cfg,output:'已保存'}
+   return {ok:true,config:cfg,output:'Saved'}
   }
   const cfg=load()
   if(action==='config.get'&&!agent)return {ok:true,config:cfg}
+  const scenes=join(dir,'scenes')
+  if(action.startsWith('scene.')){
+   request(cfg,action,args,agent)
+   if(agent&&action==='scene.delete')throw Error('Delete scenes in the panel')
+   return sceneStore(scenes,action,args)
+  }
+  if(action==='sim.start'&&args.savedScene){
+    const {sceneJSON}=sceneStore(scenes,'scene.read',{name:args.savedScene})
+    args={...args,scene:'custom',sceneJSON}
+  }
   const data=request(cfg,action,args,agent)
-  if(action==='sim.frame'&&!agent)return await nextFrame(cfg.host,data.camera)
+  if(action==='sim.frame'&&!agent)return await nextFrame(cfg.host,data.camera,args.fly,args.drive)
   if(action==='sim.stop')stream?.close()
   return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='runtime.build'||action==='lesson.run'?600000:90000,signal)
  }catch(e){return {ok:false,error:e.message}}

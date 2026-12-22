@@ -1,6 +1,6 @@
 {
   "name": "dsh-robonix-plugin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Robonix remote development and interactive MuJoCo simulation for DeepSeek Harness",
   "license": "MulanPSL-2.0",

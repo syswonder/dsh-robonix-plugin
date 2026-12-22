@@ -6,8 +6,8 @@ import { call,actions } from './transport.js'
 export const name='robonix'
 export const inject=['tools']
 export function apply(ctx){
- ctx.inject(['skills'],scope=>scope.skills.register({name:'robonix-dev',source:'runtime',description:'Robonix development, deployment, skill contracts, EmbodiedOSWorld scenes, lighting, elevator and simulation tasks. Use before writing Robonix code.',content:guide}))
- ctx.tools.register({name:'robonix_docs',description:'Search bundled Robonix source-backed knowledge. Query skill, architecture, 开发规范, 运行时, client, or scene for EOW and the stargazer lesson.',
+ ctx.inject(['skills'],scope=>scope.skills.register({name:'robonix-dev',source:'runtime',description:'Robonix development, deployment, skill contracts, simulation scenes, lighting, elevator and simulation tasks. Use before writing Robonix code.',content:guide}))
+ ctx.tools.register({name:'robonix_docs',description:'Search bundled Robonix source-backed knowledge. Query skill, architecture, development, runtime, client, or scene for the stargazer lesson.',
  parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false},
  output:{schema:{type:'string'},render:(_,value)=>[{type:'text',text:value}]},
  async execute({query}){return /eow|scene|场景|stargazer|电梯|仿真/i.test(query)?guide:lookup(query)}})
@@ -15,10 +15,10 @@ export function apply(ctx){
  async function dispatch(action,args,agent,signal){
   if(action==='activity')return {ok:true,entries}
   const silent=(!agent&&action==='sim.status')||['sim.frame','config.get','client.events'].includes(action)
-  const item={action,agent,time:Date.now(),state:'执行中'}
+  const item={action,agent,time:Date.now(),state:'Running'}
   if(!silent){entries.unshift(item);entries.splice(24)}
   const result=action.startsWith('client.')?await clientCall(action,args):await call(action,args,agent,signal)
-  item.state=result.ok?(action==='client.task'||action==='client.voice'?'已请求':'完成'):'失败'
+  item.state=result.ok?(action==='client.task'||action==='client.voice'?'Requested':'Done'):'Failed'
   return result
  }
 
@@ -32,13 +32,15 @@ export function apply(ctx){
  })
  for(const [group,description] of Object.entries({
   lesson:'Build the stargazer cross-floor skill. Read robonix_docs query scene first. Create skeleton, write missing Python decision function once then check the action for a stage and measured lift state.',
+  scene:'Create reusable simulation environments. Save a new scene.v1 JSON with scene.save, list or read by name. Never overwrite. Start with robonix_sim savedScene. Consult robonix_docs scene first.',
   sim:'Inspect or control a remote simulated robot. Start twilight (street to upstairs via elevator), custom (inline sceneJSON), indoor or library. For scene design consult robonix_docs scene. Goal x,y are world metres. Read sim.status before and after a goal. For elevator call use liftFloor instead of x,y. This controls the simulator only.',
   runtime:'Connect to the configured Linux host and check Robonix running state, logs or start and stop the plugin-owned deployment.',
   project:'Use project.list for the remote source revision, deployment manifests and packages. Start, stop or inspect the selected package. Create a named Robonix primitive, service or skill package, validate its interface, generate bindings, build or test the selected package on Linux.'
  })){
-  const available=actions.filter(a=>a.startsWith(group+'.')||group==='runtime'&&a==='connect').filter(a=>a!=='sim.frame')
+  const available=actions.filter(a=>a.startsWith(group+'.')||group==='runtime'&&a==='connect').filter(a=>!['sim.frame','scene.delete'].includes(a))
   const properties={action:{type:'string',enum:available}}
-  if(group==='sim')Object.assign(properties,{robot:{type:'string',enum:['tiago','go2'],description:'Twilight only. Stop the previous scene before switching. Reuse the same built skill.'},scene:{type:'string',enum:['library','indoor','twilight','custom']},x:{type:'number'},y:{type:'number'},liftFloor:{type:'integer',enum:[1,2]},time:{type:'string'},lamps:{type:'boolean'},sceneJSON:{type:'string',description:'Inline scene.v1 for custom scenes'}})
+  if(group==='scene')Object.assign(properties,{name:{type:'string'},sceneJSON:{type:'string'}})
+  if(group==='sim')Object.assign(properties,{savedScene:{type:'string'},yaw:{type:'number',description:'sim.place heading in radians'},robot:{type:'string',enum:['tiago','go2'],description:'Twilight or custom scenes. Stop the previous scene before switching. Reuse the same built skill.'},scene:{type:'string',enum:['library','indoor','twilight','custom']},x:{type:'number'},y:{type:'number'},liftFloor:{type:'integer',enum:[1,2]},time:{type:'string'},lamps:{type:'boolean'},sceneJSON:{type:'string',description:'Inline scene.v1 for custom scenes'}})
   if(group==='project')Object.assign(properties,{package:{type:'string',description:'Relative package path from project.list'},name:{type:'string'},kind:{type:'string',enum:['primitive','service','skill']}})
   if(group==='lesson')Object.assign(properties,{code:{type:'string'},stage:{type:'string'},floor:{type:'integer'},moving:{type:'boolean'},door:{type:'string'}})
   if(group==='runtime')properties.manifest={type:'string',description:'Relative deployment manifest from project.list'}

@@ -22,7 +22,7 @@ test('agent and built-in skill register',()=>{
  const tools={}
  apply({inject:(keys,cb)=>{if(keys.includes('skills'))cb({skills:{register:v=>{skill=v}}})},tools:{register:t=>{tools[t.name]=t}}})
  assert.equal(skill.name,'robonix-dev')
- assert.equal(Object.keys(tools).length,5)
+ assert.equal(Object.keys(tools).length,6)
  assert.ok(tools.robonix_lesson.parameters.properties.action.enum.includes('lesson.run'))
 })
 test('project inventory survives bootstrap and data stays out of shell code',()=>{
@@ -32,4 +32,25 @@ test('project inventory survives bootstrap and data stays out of shell code',()=
  const result=spawnSync('bash',['-seuo','pipefail'],{input:sh,encoding:'utf8'})
  assert.equal(result.status,0,result.stderr)
  assert.ok(JSON.parse(result.stdout).packages.includes('examples/stargazer'))
+})
+
+import {sceneStore} from '../src/scenes.js'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+test('scene library and pose controls',()=>{
+ const dir=mkdtempSync(tmpdir()+'/dsh-scenes-')
+ try{
+  const args={name:'courtyard',sceneJSON:'{"schema":"scene.v1","ground":"paving","blocks":[]}'}
+  assert.throws(()=>request(cfg,'scene.save',args,true))
+  assert.throws(()=>sceneStore(dir,'scene.save',{...args,name:'../bad'}))
+  sceneStore(dir,'scene.save',args)
+  assert.throws(()=>sceneStore(dir,'scene.save',args))
+  assert.deepEqual(sceneStore(dir,'scene.list',{}).names,['courtyard'])
+  assert.equal(sceneStore(dir,'scene.read',args).sceneJSON,args.sceneJSON)
+  assert.equal(request(cfg,'sim.start',{scene:'custom',robot:'go2',...args,time:'16:15'}).sceneSpec.light.time,'16:15')
+  sceneStore(dir,'scene.delete',args)
+  assert.deepEqual(sceneStore(dir,'scene.list',{}).names,[])
+  assert.throws(()=>request(cfg,'sim.place',{x:1,y:Infinity}))
+  assert.throws(()=>request(cfg,'sim.place',{x:1,y:0},true))
+ }finally{rmSync(dir,{recursive:true})}
 })

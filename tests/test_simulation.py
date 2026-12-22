@@ -80,6 +80,32 @@ class SimulationTest(unittest.TestCase):
         self.assertAlmostEqual(state["z"], 3.4, delta=0.03)
         self.assertIn("image", call("frame"))
 
+    def test_controls(self):
+        self.assertFalse(call("status")["running"])
+        scene = json.loads((SCRIPT.parents[1]/"examples/twilight/scene.json").read_text())
+        start = call("start", scene="custom", sceneSpec=scene, robot="go2", simPython=str(PYTHON))
+        self.assertTrue(start["ok"],start)
+        self.addCleanup(call, "stop")
+        self.assertEqual(start["robot"],"go2")
+        self.assertFalse(call("start",scene="indoor")["ok"])
+        self.assertFalse(call("place",x=300,y=0,yaw=0)["ok"])
+        self.assertTrue(call("pause")["ok"])
+        self.assertTrue(call("place",x=.5,y=0,yaw=.1)["ok"])
+        first = call("frame")
+        fly = call("frame",fly=[-2,-1,1,.4,0])
+        self.assertNotEqual(first["image"],fly["image"])
+        self.assertAlmostEqual(fly["x"],.5,places=2)
+        self.assertAlmostEqual(fly["yaw"],.1,places=2)
+        self.assertTrue(call("resume")["ok"])
+        for _ in range(24):
+            self.assertTrue(call("frame",drive=[.35,0])["ok"])
+        time.sleep(1)
+        stopped = call("status")
+        self.assertGreater(stopped["x"],.54)
+        time.sleep(.6)
+        self.assertLess(abs(call("status")["x"]-stopped["x"]),.06)
+        self.assertLess(abs(call("reset")["x"]),.1)
+
     def test_indoor(self):
         self.exercise("indoor")
 

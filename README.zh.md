@@ -4,7 +4,7 @@
 
 在对话中编写技能，在右侧面板观察机器人执行动作。编译和仿真均在远程主机运行。
 
-![跨楼层技能开发实拍](assets/teaser.png)
+![在中文会话中查询场景库](assets/scene-zh.png)
 
 ## 快速开始
 
@@ -12,7 +12,7 @@
 
 ```sh
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.0.tgz"
+"$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.1.tgz"
 ```
 
 重启应用，从左栏打开 Robonix。在远程主机准备好[技能运行依赖](docs/atlas.md)、[命令行工具](docs/runtime.md)、[仿真环境](docs/simulation.md)和空项目目录。在「设置」填写主机别名、项目路径、命令行程序、运行目录和仿真解释器路径。使用已核验主机密钥的免密连接。保存后，仅为可信项目开启智能体写入权限。
@@ -25,11 +25,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 插件提供接口、测试和路线。智能体编写决策函数，根据任务阶段、楼层、轿厢运动状态和门状态选择动作。
 
-![复位后的街边场景](assets/workbench.png)
-
 本次运行通过四项测试。机器人从复位后的街边场景，呼梯、进梯、乘梯、出梯，到达二楼休息区，高度约 3.402 米。演示启动独立的 Atlas，发现并激活技能后，通过 MCP 发送实时楼层和门状态。技能选择动作，仿真适配程序按场景点位执行。若要再次执行，先重置场景。重新生成技能需另选空目录。
-
-![二楼到达记录](assets/arrival.png)
 
 ### 复用同一个技能包
 
@@ -39,7 +35,16 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 两台机器人共用一个决策服务接口。仿真器分别控制轮式底盘和四足步态。两者的机身原点不同，比较时看各自上升的高度。两次仿真都在同一台 Linux 主机上运行。
 
-| 轮式机器人 TIAGo | 四足机器人 Go2 |
-| --- | --- |
-| ![起点](assets/tiago-desktop.png) | ![起点](assets/go2-desktop.png) |
-| [到达二楼](assets/tiago-finish.png) | [到达二楼及两次运行对比](assets/go2-finish.png) |
+[查看两台机器人的运行记录](docs/reuse.txt)
+
+## 创建和管理场景
+
+插件跟随桌面语言切换。切换后，已有会话保留原文。在中文界面新建会话，试着发出下面的请求。
+
+> 列出已保存的场景。新建一个名为「evening」的带盆栽的单层房间，使用轮式机器人 TIAGo，时间设为傍晚六点二十六分，打开照明。保留已有场景。
+
+在「场景库」中查看配置、运行或删除场景。修改后用新名称保存。智能体可以列出、读取和保存场景。
+
+- 点击或拖动地图设置导航目标。点击画面后用 WASD 驾驶，按空格停车。
+- 自由飞行时拖动鼠标转动视角，用 WASD 移动，按 Q 或 E 下降或上升。
+- 放置机器人时用角度指定朝向，再点击一楼地图。重置后机器人回到起点。

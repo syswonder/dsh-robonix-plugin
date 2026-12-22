@@ -18,9 +18,8 @@ In a single Mac conversation, TIAGo rode the lift to the upstairs lounge. We the
 | TIAGo · wheels | Go2 · legs |
 | --- | --- |
 | ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 with the comparison table in the same conversation](assets/go2-desktop.png) |
-| [View arrival at floor 2](assets/tiago-finish.png) | [View arrival at floor 2](assets/go2-finish.png) |
 
-The images above show the starting camera after reset. Open either arrival capture for the measured result. The desktop UI follows the language used for this recording.
+The Mac screenshots pair the original conversation with each simulator reopened at the start. See the [recorded results](docs/reuse.txt) for both action sequences and final heights.
 
 ## How the agent uses Robonix
 
@@ -40,11 +39,11 @@ The skill decides **what action to take**. The adapter handles movement and lift
 
 ### 1. Install on macOS
 
-Download `dsh-robonix-plugin-0.1.0.tgz` from [Releases](https://github.com/syswonder/dsh-robonix-plugin/releases). Keep the archive in a permanent folder. In that folder, run the bundled CLI for DeepSeek Harness Desktop 0.3.0-rc.4.
+Download `dsh-robonix-plugin-0.1.1.tgz` from [Releases](https://github.com/syswonder/dsh-robonix-plugin/releases). Keep the archive in a permanent folder. In that folder, run the bundled CLI for DeepSeek Harness Desktop 0.3.0-rc.4.
 
 ```sh
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.0.tgz"
+"$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.1.tgz"
 ```
 
 Restart the app and select **Robonix** in the left sidebar. The simulator opens beside your conversation.
@@ -63,7 +62,7 @@ Open a new conversation and send this prompt.
 
 The scaffold supplies the interface, provider, tests and route driver. The agent writes `next_action(stage, floor, moving, door)` in `skills/stargazer/stargazer/logic.py`. The function decides when to call, enter and leave the lift. The driver supplies the waypoints and reads the simulated lift sensors.
 
-![Mac desktop showing the decision trace with the street scene reset to its starting position](assets/workbench.png)
+![Mac desktop showing the decision trace with the street scene reset to its starting position](assets/tiago-desktop.png)
 
 *DeepSeek Harness on macOS after the run. The scene has been reset to the starting position.*
 
@@ -75,8 +74,6 @@ On our Mac run, four tests passed. TIAGo finished at **3.402 m** above the groun
 approach → call → enter → ride → exit → done
 ```
 
-![DSH test report and the second-floor map at arrival](assets/arrival.png)
-
 Reset the scene to repeat `lesson.run`. Use a fresh directory to regenerate the skill. To test registration and decision logic without a GPU, follow the [seven-case MCP check](docs/atlas.md).
 
 ### 5. Run the same package on Go2
@@ -87,7 +84,7 @@ Continue in the same chat.
 
 If the app still reports TIAGo after upgrading, quit and reopen DeepSeek Harness to reload the tool definitions. Check the robot before starting the skill.
 
-![Go2 arrives on the second floor alongside the two-run comparison](assets/go2-finish.png)
+![Go2 at the starting point beside the comparison report](assets/go2-desktop.png)
 
 [Recorded run](docs/reuse.txt) · TIAGo finished at 3.402 m and Go2 at 3.720 m. Both reached the upstairs lounge with the same six decisions.
 
@@ -100,6 +97,18 @@ export SIM_PYTHON=/path/to/simulator/.venv/bin/python
 export RBNX="$(command -v rbnx)"
 python3 tests/reuse.py /path/to/project
 ```
+
+## Create and control a scene
+
+The panel follows the desktop language. Existing conversations keep their original text. In a new English desktop session, try this request.
+
+> Use robonix_scene to list my scenes. Save a new room called evening with a potted plant, lights on and a start time of 18:26. Leave existing scenes unchanged.
+
+Open **Scene library** to review the [scene JSON](knowledge/developer.md), run it or delete a saved scene. Save edits under a fresh name. The agent can list, read and save scenes.
+
+- Click or drag on the map to set a goal. Focus the viewport and use WASD to drive and Space to stop.
+- In Fly mode, drag to look around, use WASD to move and Q/E to descend or ascend.
+- Choose Place robot, set the heading in degrees and click the ground-floor map. The equivalent tool call uses `sim.place` with x and y in metres and yaw in radians. Reset returns to the starting pose.
 
 ## Development
 

@@ -17,12 +17,19 @@ function apply(ctx){
     root.style.cssText='height:100%;min-height:0;display:flex;flex-direction:column'
     shadow.replaceChildren(style,root)
     const abort=new AbortController()
-    const cleanup=mount(root,async(action,args={})=>{
+    const dispatch=async(action,args={})=>{
      const result=await connection.rpc.call('/robonix','dispatch',{action,args},abort.signal)
      if(!result.ok)throw Error(result.error.message)
      return result.value
+    }
+    let cleanup=mount(root,dispatch)
+    const language=new MutationObserver(()=>{
+      cleanup?.()
+      root.replaceChildren()
+      cleanup=mount(root,dispatch)
     })
-    return ()=>{abort.abort();cleanup?.();shadow.replaceChildren()}
+    language.observe(document.documentElement,{attributes:true,attributeFilter:['lang']})
+    return ()=>{language.disconnect();abort.abort();cleanup?.();shadow.replaceChildren()}
   },[])
   return h('div',{ref,style:{width:'100%',height:'100%',flex:1,minHeight:0,minWidth:0,overflow:'auto'}})
  }
@@ -38,7 +45,7 @@ function apply(ctx){
  ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:5,label:()=>'Robonix'},Icon))
  ctx.effect(()=>ctx.sidebarRightTabs.register({
    id,kind:id,multiple:false,priority:'extension',title:()=>'Robonix',
-   guide:[{id:'open',order:12,title:()=>'Robonix',description:()=>'查看仿真、与机器人对话、管理远程部署',icon:Icon}]
+   guide:[{id:'open',order:12,title:()=>'Robonix',description:()=>/^zh/i.test(document.documentElement.lang)?'仿真、机器人任务与部署管理':'Simulate robots, send tasks and manage deployments',icon:Icon}]
  }), 'robonix.tab')
  for(const [name,view] of [['sidebar.right.pane.tab',Panel],['sidebar.right.pane.tab.title',()=>h('span',{style:{display:'inline-flex',alignItems:'center',gap:6}},h(Icon),'Robonix')]]){
    ctx.effect(()=>ctx.slots.inject(name,()=>ctx.slots.register({name,key:id,inject:()=>({})},view)),name)
