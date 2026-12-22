@@ -13,7 +13,7 @@ echo '{}' | python3 remote/simulation.py sim.stop
 
 Each command reads one JSON object and emits one JSON object. Check `ok` and `error`. The default scene is the library. Both `auto` and `library` require the library to load. Set `scene` to `indoor` explicitly for the small test scene. A second start returns the existing session. Stop before changing scene or interpreter. The session survives SSH disconnects until stopped. Its Unix socket, lock and startup log live under `~/.local/state/robonix-dsh/`.
 
-- `sim.frame` adds a base64 JPEG of the 960 × 540 forward camera (Filament quality preset, JPEG quality 93, 4:4:4) to the current state.
+- `sim.frame` adds a base64 JPEG of the 1280 × 720 camera (Filament fast preset, JPEG quality 84, 4:2:0) to the current state.
 - `sim.pause` freezes physics. `sim.resume` continues and `sim.reset` reloads the world unpaused.
 - Coordinates are metres, yaw is radians and time is simulated seconds. Bounds are minimum x, minimum y, maximum x, maximum y. Each obstacle gives centre x, centre y, full width and full height.
 - `sim.goal` replaces the route. A successful response accepts the destination. Monitor position to confirm arrival.
@@ -26,9 +26,9 @@ Both modes use simulator ground truth, a static 20 cm grid, four-neighbour bread
 
 Run `SIM_PYTHON=/absolute/path/to/.venv/bin/python python3 tests/test_simulation.py -v` for isolated CLI tests. The library test expects the environment inside the checkout.
 
-## Twilight lounge inspection
+## Stargazer lift route
 
-[The scene](../examples/twilight/scene.json) starts TIAGo on an outdoor paved plaza facing the club entrance. Its automatic doors lead into a lobby with a working lift. The inspection task is to ride to the upstairs lounge and capture a frame of the seating area. The September sky and interior fixtures use the simulator's solar time and lamp controls.
+[The scene](../examples/twilight/scene.json) starts TIAGo on an outdoor paved plaza facing the club entrance. Its automatic doors lead into a lobby with a working lift. The destination is the lounge on the second floor. The September sky and interior fixtures use the simulator's solar time and lamp controls.
 
 Start a fresh worker with `{"scene":"custom","sceneSpec":...}`, replacing the ellipsis with the parsed scene object. A running session must be stopped before changing the scene. In the checkout, with SIM_PYTHON set to the EOW interpreter, run
 
@@ -37,7 +37,7 @@ python3 - <<'PY' | python3 remote/simulation.py sim.start
 import json, os
 from pathlib import Path
 scene = json.loads(Path("examples/twilight/scene.json").read_text())
-print(json.dumps(dict(scene="custom", sceneSpec=scene, simPython=os.environ["SIM_PYTHON"])))
+print(json.dumps(dict(scene="custom", preset="twilight", sceneSpec=scene, simPython=os.environ["SIM_PYTHON"])))
 PY
 ```
 

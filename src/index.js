@@ -38,7 +38,7 @@ export function apply(ctx){
  })){
   const available=actions.filter(a=>a.startsWith(group+'.')||group==='runtime'&&a==='connect').filter(a=>a!=='sim.frame')
   const properties={action:{type:'string',enum:available}}
-  if(group==='sim')Object.assign(properties,{scene:{type:'string',enum:['library','indoor','twilight','custom']},x:{type:'number'},y:{type:'number'},liftFloor:{type:'integer',enum:[1,2]},time:{type:'string'},lamps:{type:'boolean'},sceneJSON:{type:'string',description:'Inline scene.v1 for custom scenes'}})
+  if(group==='sim')Object.assign(properties,{robot:{type:'string',enum:['tiago','go2'],description:'Twilight only. Stop the previous scene before switching. Reuse the same built skill.'},scene:{type:'string',enum:['library','indoor','twilight','custom']},x:{type:'number'},y:{type:'number'},liftFloor:{type:'integer',enum:[1,2]},time:{type:'string'},lamps:{type:'boolean'},sceneJSON:{type:'string',description:'Inline scene.v1 for custom scenes'}})
   if(group==='project')Object.assign(properties,{package:{type:'string',description:'Relative package path from project.list'},name:{type:'string'},kind:{type:'string',enum:['primitive','service','skill']}})
   if(group==='lesson')Object.assign(properties,{code:{type:'string'},stage:{type:'string'},floor:{type:'integer'},moving:{type:'boolean'},door:{type:'string'}})
   if(group==='runtime')properties.manifest={type:'string',description:'Relative deployment manifest from project.list'}

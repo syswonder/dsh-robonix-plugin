@@ -1,4 +1,4 @@
-.rbnx{--ink:#1c1d20;--bg:#fff;--card:#fff;--muted:#71747b;--line:#e8e8eb;--tint:#f3f4f6;--accent:#405fee;--green:#07836a;--block:#a8adb6;--red:#c43c36;font:13px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);height:100%;overflow:auto;container-type:inline-size;text-align:left}
+.rbnx{--ink:#1c1d20;--bg:#fff;--card:#fff;--muted:#71747b;--line:#e8e8eb;--tint:#f3f4f6;--accent:#405fee;--green:#07836a;--block:#a8adb6;--red:#c43c36;font:13px/1.5 "DM Sans","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);height:100%;overflow:auto;container-type:inline-size;text-align:left}
 @media(prefers-color-scheme:dark){.rbnx{--ink:#eee;--bg:#202023;--card:#202023;--muted:#a6a7ab;--line:#37383c;--tint:#303134;--accent:#809cff;--green:#31bea2;--red:#ff837d}.wordmark{filter:brightness(0) invert(1)}}
 .rbnx *{min-width:0;box-sizing:border-box}
 .rbnx [hidden],.rbnx :is(.events,.notice):empty{display:none!important}
@@ -68,16 +68,7 @@ canvas{width:100%;aspect-ratio:1.4;touch-action:none;display:block;cursor:crossh
 .metrics{align-items:center;font-size:11px;gap:8px}
 .metrics .caption{margin-left:auto;font-size:11px}
 .goal{font-size:11px}
-.rail{display:flex;justify-content:space-between;align-items:center;margin:14px 0 8px}
-.rail span{display:flex;align-items:center;color:var(--muted);font-size:12px;gap:6px}
-.rail span:not(:last-child){flex:1}
-.rail span:not(:last-child):after{content:"";flex:1;height:1px;background:var(--line);margin:0 8px}
-.rail span:before{content:"";width:6px;height:6px;background:var(--line);border-radius:50%}
-.rail .current{color:var(--accent);font-weight:600}
-.rail .current:before{background:var(--accent);box-shadow:0 0 0 4px var(--tint)}
-.rail .past:before{background:var(--green)}
-.travel{padding:13px 0 7px;border-top:1px solid var(--line)}
-.travel button,.chat .row:first-child button{font-size:12px;color:var(--accent)}
+.chat .row:first-child button{font-size:12px;color:var(--accent)}
 .entry{gap:13px}
 .history strong{display:block;margin-bottom:6px;font-weight:550}
 .create{font-size:12px;color:var(--muted);padding:10px 0}

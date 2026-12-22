@@ -8,6 +8,11 @@ function apply(ctx){
   useEffect(()=>{
     const el=ref.current, shadow=el.shadowRoot||el.attachShadow({mode:'open'})
     const style=document.createElement('style'),root=document.createElement('div')
+    if(typeof FontFace!=='undefined' && !Array.from(document.fonts).some(face=>face.family==='DM Sans')){
+      const font=new FontFace('DM Sans',dmSource,{weight:'100 1000'})
+      document.fonts.add(font)
+      font.load().catch(()=>document.fonts.delete(font))
+    }
     style.textContent=styles
     root.style.cssText='height:100%;min-height:0;display:flex;flex-direction:column'
     shadow.replaceChildren(style,root)

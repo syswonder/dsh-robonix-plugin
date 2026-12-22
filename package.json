@@ -20,6 +20,7 @@
     "client.js",
     "cordis.patch.yml",
     "assets/icon.svg",
+    "assets/fonts/OFL.txt",
     "examples",
     "docs",
     "assets/wordmark.svg",

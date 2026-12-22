@@ -69,9 +69,9 @@ def custom_scene(spec):
     return read(spec)
 
 
-def obstacles(model, data, bounds, level=0., custom=False):
-    # World-space projections of physical furniture and walls, excluding TIAGo.
-    root = model.body_rootid[model.body("base_link").id]
+def obstacles(model, data, bounds, level=0., custom=False, base="base_link"):
+    # World-space projections of physical furniture and walls, excluding the robot.
+    root = model.body_rootid[model.body(base).id]
     boxes = set()
     for i in range(model.ngeom):
         if model.body_rootid[model.geom_bodyid[i]] == root:
@@ -104,6 +104,9 @@ class World:
         scene = request.get("scene") or "auto"
         if scene not in ("auto", "library", "indoor", "custom"):
             raise ValueError("scene must be auto, library, custom or indoor")
+        self.robot = request.get("robot") or ("indoor" if scene == "indoor" else "tiago")
+        if self.robot != ("indoor" if scene == "indoor" else "tiago") and not (self.robot == "go2" and request.get("preset") == "twilight" and scene == "custom"):
+            raise ValueError("Go2 requires twilight")
         self.scene = "library" if scene == "auto" else scene
         self.preset = "twilight" if scene == "custom" and request.get("preset") == "twilight" else None
         self.lift = None
@@ -115,7 +118,7 @@ class World:
             path = Path(embodiedosworld.__file__).resolve().parents[2] / "examples/ros2/library.json"
             if scene == "custom":
                 path = custom_scene(request.get("sceneSpec"))
-            self.sim = Simulation("tiago", scene=path)
+            self.sim = Simulation(self.robot, scene=path)
             self.sim.step(1000)
             self.model, self.data = self.sim.model, self.sim.data
             self.bounds = [-3.5, -2, 9.5, 6.4]
@@ -127,12 +130,12 @@ class World:
                         self.lift = part
                         self.car = self.data.body(name + ":car")
                         break
-            self.boxes = obstacles(self.model, self.data, self.bounds, custom=scene == "custom")
+            self.boxes = obstacles(self.model, self.data, self.bounds, custom=scene == "custom", base=self.sim.robot.base)
         else:
             self.model, self.data, self.boxes = indoor()
             self.bounds = [-4, -3, 4, 3]
         self.init_renderer()
-        self.base = self.data.body("base_link")
+        self.base = self.data.body(self.sim.robot.base if self.sim else "base_link")
         self.start = self.data.time
         self.goal = [0, 0]
         self.grid()
@@ -146,7 +149,24 @@ class World:
         if uuids != [os.environ["CUDA_VISIBLE_DEVICES"]]:
             raise RuntimeError(f"Vulkan GPU mismatch: {uuids}")
         self.device = dict(fields)["deviceName"]
-        self.renderer = Filament(self.model, self.data, 1600, 900, preset="quality")
+        self.renderer = Filament(self.model, self.data, 1280, 720, preset="fast")
+        # The live feed uses a single exposure. EOW refreshes display settings
+        # on a lighting revision, so preserve this choice across updates.
+        if self.preset and self.sim.light.state["phase"] == "twilight":
+            exposure = 9.6 + float(self.sim.light.state["exposure"]) - 0.83
+
+            class PreviewDisplay(dict):
+                def update(self, *args, **kwargs):
+                    super().update(*args, **kwargs)
+                    self.update_preview()
+
+                def update_preview(self):
+                    self["metering"] = False
+                    self["exposure"] = exposure
+
+            display = PreviewDisplay(self.renderer.usd.display)
+            display.update_preview()
+            self.renderer.usd.display = display
         if self.renderer.api != "vulkan" or "NVIDIA" not in self.device:
             raise RuntimeError(f"Expected NVIDIA Vulkan, got {self.renderer.api} {self.renderer.device}")
 
@@ -192,7 +212,7 @@ class World:
             if self.lift.state["moving"]:
                 raise ValueError("Wait for the elevator to stop")
             self.level = round(float(self.base.xpos[2]) / self.lift.story) * self.lift.story
-            self.boxes = obstacles(self.model, self.data, self.bounds, self.level, True)
+            self.boxes = obstacles(self.model, self.data, self.bounds, self.level, True, self.sim.robot.base)
             self.grid()
         if not self.free(x, y):
             raise ValueError("goal outside navigable area or too close to obstacle")
@@ -258,7 +278,7 @@ class World:
             goal=self.goal,
             time=self.data.time - self.start,
             bounds=self.bounds,
-            scene=self.scene,
+            scene=self.scene, robot=self.robot,
             preset=self.preset,
             z=float(self.base.xpos[2]),
             lift=self.lift.state if self.lift else None,
@@ -268,8 +288,8 @@ class World:
             backend=self.renderer.api,
             device=self.device,
             gpuUUID=os.environ["CUDA_VISIBLE_DEVICES"],
-            width=1600,
-            height=900,
+            width=1280,
+            height=720,
         )
         if frame:
             if camera == "auto":
@@ -279,7 +299,7 @@ class World:
             result["camera"] = camera
             pixels = self.renderer.render(self.data, camera)
             out = io.BytesIO()
-            Image.fromarray(pixels).save(out, "JPEG", quality=93, subsampling=0)
+            Image.fromarray(pixels).save(out, "JPEG", quality=84, subsampling=2)
             result["image"] = base64.b64encode(out.getvalue()).decode()
         return result
 
@@ -383,7 +403,7 @@ def main(action, args):
                     "-B",
                     str(Path(__file__).resolve()),
                     "--serve",
-                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset")}),
+                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset", "robot")}),
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=output,

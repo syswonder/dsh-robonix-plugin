@@ -2,10 +2,10 @@ manifestVersion: 1
 package:
   name: robonix.skill.stargazer
   version: 0.1.0
-  description: Guide visitors from Club Street to the second-floor lounge for sunset stargazing.
+  description: Choose a lift action from the current route stage and lift telemetry.
   tags: [skill, example]
-  maintainers: [Example Maintainer <example@example.com>]
-  license: Apache-2.0
+  maintainers: [Syswonder]
+  license: MulanPSL-2.0
 build: bash scripts/build.sh
 start: bash scripts/start.sh
 capabilities:
