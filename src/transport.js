@@ -1,6 +1,6 @@
 import {sceneStore} from './scenes.js'
 import { spawn } from 'node:child_process'
-import { readdirSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -8,8 +8,8 @@ import { createHash, randomUUID } from 'node:crypto'
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
 const defaults = { host:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
-export const actions = ['dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop','scene.list','scene.save','scene.read','scene.delete','sim.place','lesson.run','lesson.create','lesson.write','lesson.check','connect','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
-const readOnly = new Set(['dev.list','dev.read','dev.inspect','scene.list','scene.read','project.status','project.logs','project.list','connect','sim.status','sim.frame','runtime.status','runtime.logs'])
+export const actions = ['dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop','scene.list','scene.save','scene.read','scene.delete','sim.place','connect','sim.catalog','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
+const readOnly = new Set(['dev.list','dev.read','dev.inspect','scene.list','scene.read','project.status','project.logs','project.list','connect','sim.catalog','sim.status','sim.frame','runtime.status','runtime.logs'])
 export function normalize(input) {
  const cfg={...defaults}
  for(const k of Object.keys(defaults)){
@@ -35,8 +35,9 @@ export function request(cfg,action,args={},agent=false){
    if(typeof args.name!=='string'||!/^[a-z][a-z0-9_]{2,31}$/.test(args.name))throw Error('Invalid workspace name')
    data.name=args.name
    if(action==='dev.create'){
-     const root=new URL('../kit/',import.meta.url)
-     data.kit=Object.fromEntries(readdirSync(root,{recursive:true}).filter(k=>/\.(py|yaml|json|toml|srv|msg|sh|urdf)$/.test(k)).map(k=>[k,readFileSync(new URL(k,root),'utf8')]))
+     if(!args.template||typeof args.template!=='string'||args.template.startsWith('/')||args.template.split('/').includes('..'))throw Error('Choose a project-relative template directory')
+     data.template=args.template
+     data.project=cfg.project
    }
    if(action==='dev.run')data.robot=args.robot
    if(['dev.write','dev.read','dev.patch'].includes(action))data.file=args.file
@@ -52,33 +53,25 @@ export function request(cfg,action,args={},agent=false){
  delete data.host
  delete data.agentWrite
  if((action==='sim.start'||action==='sim.frame')&&typeof args.fast==='boolean')data.fast=args.fast
- if(action==='sim.frame'&&['observer','head_camera','auto'].includes(args.camera))data.camera=args.camera
+ if(action==='sim.frame'&&typeof args.camera==='string')data.camera=args.camera
  if(action==='sim.place'){
    const {x,y,yaw=0}=args
    if(![x,y,yaw].every(Number.isFinite))throw Error('Invalid pose')
    Object.assign(data,{x,y,yaw})
  }
  if(action==='sim.goal'){
-  if([1,2].includes(args.liftFloor))data.liftFloor=args.liftFloor
+  if(Number.isSafeInteger(args.liftFloor))data.liftFloor=args.liftFloor
   else{
     if(!Number.isFinite(args.x)||!Number.isFinite(args.y))throw Error('Invalid goal')
     Object.assign(data,{x:args.x,y:args.y})
   }
  }
  if(action==='sim.start'){
-  if(!['indoor','library','twilight','custom'].includes(args.scene??'library'))throw Error('Unknown scene')
-  data.scene=args.scene??'library'
-  if(args.robot!==undefined){
-   if(!['custom','twilight'].includes(data.scene)||!['tiago','go2'].includes(args.robot))throw Error('Choose tiago or go2 for twilight or custom')
-   data.robot=args.robot
-  }
-  if(data.scene==='twilight'){
-    data.scene='custom'
-    data.preset='twilight'
-    data.sceneSpec=JSON.parse(readFileSync(new URL('../examples/twilight/scene.json',import.meta.url)))
-    if(args.time)data.sceneSpec.light.time=args.time
-    if(typeof args.lamps==='boolean')data.sceneSpec.light.lamps=args.lamps
-  }else if(data.scene==='custom'){
+  if(!args.robot||typeof args.robot!=='string')throw Error('Choose a mobile robot from sim.catalog')
+  data.robot=args.robot
+  data.scene='custom'
+  data.sceneName=args.savedScene
+  {
     data.sceneSpec=typeof args.sceneJSON==='string'?JSON.parse(args.sceneJSON):args.sceneSpec
     if(args.time||typeof args.lamps==='boolean'){
       data.sceneSpec.light??={}
@@ -87,22 +80,6 @@ export function request(cfg,action,args={},agent=false){
     }
     if(!data.sceneSpec||JSON.stringify(data.sceneSpec).length>32000)throw Error('Expected scene.v1 JSON')
   }
- }
- if(action==='lesson.create'){
-   const base=new URL('../examples/stargazer/',import.meta.url)
-   data.files={}
-   data.files['scripts/waypoints.json']=readFileSync(new URL('scripts/waypoints.json',base),'utf8')
-   for(const file of readdirSync(base,{recursive:true})){
-     if(!/^(scripts|stargazer|capabilities|tests)\/.*\.(sh|py|toml|msg|srv)$|^package_manifest.yaml$/.test(file)||file==='stargazer/logic.py')continue
-     data.files[file]=readFileSync(new URL(file,base),'utf8')
-   }
- }
- if(action==='lesson.write'){
-   if(typeof args.code!=='string'||args.code.length>4096)throw Error('Expected Python source')
-   data.code=args.code
- }
- if(action==='lesson.check'){
-   Object.assign(data,{stage:args.stage,floor:args.floor,moving:args.moving,door:args.door})
  }
  if(action==='project.new'){
   if(!/^[a-zA-Z][\w-]{0,63}$/.test(args.name||'')||!['skill','primitive','service'].includes(args.kind))throw Error('Invalid package')
@@ -233,6 +210,6 @@ export async function call(action,args={},agent=false,signal){
   const data=request(cfg,action,args,agent)
   if(action==='sim.frame'&&!agent)return await nextFrame(cfg.host,data.camera,args.fly,args.drive,data.fast)
   if(action==='sim.stop')stream?.close()
-  return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'||action==='lesson.run'?600000:90000,signal)
+  return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
  }catch(e){return {ok:false,error:e.message}}
 }

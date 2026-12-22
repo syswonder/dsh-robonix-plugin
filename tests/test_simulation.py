@@ -30,7 +30,8 @@ class SimulationTest(unittest.TestCase):
     def exercise(self, scene):
         self.assertFalse(call("status")["running"])
         self.addCleanup(call, "stop")
-        start = call("start", scene=None if scene == "library" else scene, simPython=str(PYTHON))
+        start = call("start", sceneName=scene, sceneSpec={"schema":"scene.v1","ground":"paving","blocks":[]},
+                     robot=scene, simPython=str(PYTHON))
         self.assertTrue(start["ok"], start)
         self.assertEqual(start["scene"], scene)
         self.assertEqual(start["renderer"], "filament")
@@ -48,7 +49,7 @@ class SimulationTest(unittest.TestCase):
         self.assertTrue(jpeg.startswith(b"\xff\xd8"))
         # Baseline JPEG frame header stores height and width in big endian.
         offset = jpeg.index(b"\xff\xc0") + 5
-        self.assertEqual(jpeg[offset:offset + 4], b"\x02\xd0\x05\x00")
+        self.assertEqual(jpeg[offset:offset + 4], b"\x04\x38\x07\x80")
         self.assertFalse(call("resume")["paused"])
         reset = call("reset")
         self.assertLess(abs(reset["x"]), 0.01)
@@ -60,7 +61,7 @@ class SimulationTest(unittest.TestCase):
         self.addCleanup(call, "stop")
         example = SCRIPT.parents[1] / "examples/twilight"
         scene = json.loads((example / "scene.json").read_text())
-        state = call("start", simPython=str(PYTHON), scene="custom", sceneSpec=scene)
+        state = call("start", simPython=str(PYTHON), robot="tiago", scene="custom", sceneSpec=scene)
         self.assertTrue(state["ok"], state)
         self.assertEqual(state["light"]["phase"], "twilight")
         self.assertIn("image", call("frame"))
@@ -92,7 +93,7 @@ class SimulationTest(unittest.TestCase):
         self.assertTrue(call("pause")["ok"])
         self.assertTrue(call("place",x=.5,y=0,yaw=.1)["ok"])
         first = call("frame")
-        self.assertEqual((first["width"], first["height"]), (960, 540))
+        self.assertEqual((first["width"], first["height"]), (1280, 720))
         self.assertEqual(len(first["viewPose"]), 5)
         fly = call("frame",fly=[-2,-1,1,.4,0])
         self.assertNotEqual(first["image"],fly["image"])
@@ -108,15 +109,13 @@ class SimulationTest(unittest.TestCase):
         self.assertLess(abs(call("status")["x"]-stopped["x"]),.06)
         self.assertLess(abs(call("reset")["x"]),.1)
 
-    def test_indoor(self):
-        self.exercise("indoor")
+    def test_mobile(self):
+        self.exercise("tiago")
 
-    @unittest.skipUnless(
-        (PYTHON.parent.parent.parent / "examples/ros2/library.json").exists(),
-        "EOW checkout required",
-    )
-    def test_library(self):
-        self.exercise("library")
+    def test_catalog(self):
+        result=call("catalog",simPython=str(PYTHON))
+        self.assertIn("tiago",result["robots"])
+        self.assertIn("go2",result["robots"])
 
 
 if __name__ == "__main__":

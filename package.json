@@ -17,15 +17,15 @@
   "files": [
     "src",
     "remote/*.py",
-    "kit",
     "client.js",
     "cordis.patch.yml",
     "assets/icon.svg",
     "assets/fonts/OFL.txt",
-    "examples",
-    "docs/*.md",
     "assets/wordmark.svg",
-    "knowledge"
+    "knowledge/index.json",
+    "knowledge/developer.md",
+    "knowledge/simulation.md",
+    "knowledge/contributing.md"
   ],
   "dsh": {
     "bundle": {

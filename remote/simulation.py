@@ -19,34 +19,6 @@ if os.environ.get("ROBONIX_SIM_TEST") == "1":
 SOCKET = str(ROOT / "simulation.sock")
 
 
-def indoor():
-    walls = [(0, -3, 8, 0.1), (0, 3, 8, 0.1), (-4, 0, 0.1, 6), (4, 0, 0.1, 6)]
-    boxes = [(-2, 1, 1, 1.6), (2, -1, 1, 1.6), (1, 2, 0.8, 0.7)]
-    xml = """<mujoco><option timestep=".005"/><asset>
-    <texture name="floor" type="2d" builtin="checker" width="128" height="128"
-      rgb1=".44 .49 .54" rgb2=".52 .57 .61"/>
-    <material name="tiles" texture="floor" texrepeat="8 6"/></asset>
-    <worldbody><light pos="0 0 4" dir="0 0 -1"/>
-    <geom type="plane" size="4 3 .1" material="tiles"/>"""
-    for x, y, w, h in walls + boxes:
-        z, color = (
-            (1, ".68 .77 .85") if (x, y, w, h) in walls else (0.45, ".85 .42 .17")
-        )
-        xml += f'<geom type="box" pos="{x} {y} {z}" size="{w / 2} {h / 2} {z}" rgba="{color} 1"/>'
-    xml += """<body name="base_link" pos="0 0 .16">
-    <joint type="slide" axis="1 0 0"/><joint type="slide" axis="0 1 0"/>
-    <joint type="hinge" axis="0 0 1"/>
-    <geom type="cylinder" size=".21 .09" rgba=".1 .5 .9 1"/>
-    <camera name="head_camera" pos=".14 0 .39" xyaxes="0 -1 0 .18 0 1" fovy="68"/>"""
-    for y in (0.21, -0.21):
-        xml += f"""<body pos="0 {y} -.05"><joint type="hinge" axis="0 1 0"/>
-          <geom type="cylinder" size=".11 .03" euler="90 0 0" rgba=".12 .12 .15 1"/></body>"""
-    model = mj.MjModel.from_xml_string(xml + "</body></worldbody></mujoco>")
-    data = mj.MjData(model)
-    mj.mj_forward(model, data)
-    return model, data, boxes
-
-
 def custom_scene(spec):
     # EOW also accepts Python block paths. Restrict input before calling EOW.
     if not isinstance(spec, dict) or spec.keys() - {"schema", "ground", "room", "light", "blocks", "camera"}:
@@ -102,41 +74,32 @@ class World:
         self.paused = False
         self.manual = None
         self.route = []
-        scene = request.get("scene") or "auto"
-        if scene not in ("auto", "library", "indoor", "custom"):
-            raise ValueError("scene must be auto, library, custom or indoor")
-        self.robot = request.get("robot") or ("indoor" if scene == "indoor" else "tiago")
-        if self.robot != ("indoor" if scene == "indoor" else "tiago") and not (self.robot == "go2" and scene == "custom"):
-            raise ValueError("Go2 requires twilight or a custom scene")
-        self.scene = "library" if scene == "auto" else scene
-        self.preset = "twilight" if scene == "custom" and request.get("preset") == "twilight" else None
-        self.lift = None
-        self.level = 0.
-        if scene != "indoor":
-            import embodiedosworld
-            from embodiedosworld.simulation import Simulation
+        from embodiedosworld.robots import ROBOTS
+        from embodiedosworld.simulation import Simulation
 
-            path = Path(embodiedosworld.__file__).resolve().parents[2] / "examples/ros2/library.json"
-            if scene == "custom":
-                path = custom_scene(request.get("sceneSpec"))
-            self.sim = Simulation(self.robot, scene=path)
-            self.sim.step(1000)
-            self.model, self.data = self.sim.model, self.sim.data
-            self.bounds = [-3.5, -2, 9.5, 6.4]
-            if scene == "custom":
-                room = path.get("room", {"x": [-5, 10], "y": [-5, 8]})
-                self.bounds = [room["x"][0], room["y"][0], room["x"][1], room["y"][1]]
-                for name, part in self.sim.blocks.parts.items():
-                    if name.endswith(":elevator"):
-                        self.lift = part
-                        self.car = self.data.body(name + ":car")
-                        break
-            self.boxes = obstacles(self.model, self.data, self.bounds, custom=scene == "custom", base=self.sim.robot.base)
-        else:
-            self.model, self.data, self.boxes = indoor()
-            self.bounds = [-4, -3, 4, 3]
+        self.robot=request.get("robot")
+        if self.robot not in ROBOTS or "base" not in ROBOTS[self.robot].devices:
+            raise ValueError("Select a mobile robot from sim.catalog")
+        self.scene=request.get("sceneName") or "custom"
+        self.lift=None
+        self.level=0.
+        path=custom_scene(request.get("sceneSpec"))
+        self.sim = Simulation(self.robot, scene=path)
+        self.sim.step(1000)
+        self.model, self.data = self.sim.model, self.sim.data
+        room = path.get("room", {"x": [-5, 10], "y": [-5, 8]})
+        self.bounds = [room["x"][0], room["y"][0], room["x"][1], room["y"][1]]
+        for name, part in self.sim.blocks.parts.items():
+            if name.endswith(":elevator"):
+                self.lift = part
+                self.car = self.data.body(name + ":car")
+                break
+        self.boxes=obstacles(self.model,self.data,self.bounds,custom=True,base=self.sim.robot.base)
+        self.cameras=[self.model.camera(i).name for i in range(self.model.ncam) if self.model.camera(i).name]
+        if not self.cameras:
+            raise ValueError("The scene and robot have no named cameras")
         self.fast = request.get("fast") is True
-        self.size = (960, 540) if self.fast else (1280, 720)
+        self.size = (1280, 720) if self.fast else (1920, 1080)
         self.init_renderer()
         self.base = self.data.body(self.sim.robot.base if self.sim else "base_link")
         self.start = self.data.time
@@ -152,7 +115,7 @@ class World:
         if uuids != [os.environ["CUDA_VISIBLE_DEVICES"]]:
             raise RuntimeError(f"Vulkan GPU mismatch: {uuids}")
         self.device = dict(fields)["deviceName"]
-        self.renderer = Filament(self.model, self.data, *self.size, preset="fast")
+        self.renderer = Filament(self.model, self.data, *self.size, preset="fast" if self.fast else "quality")
         # The live feed uses a single exposure. EOW refreshes display settings
         # on a lighting revision, so preserve this choice across updates.
         if self.sim and self.sim.light and (self.sim.light.state or {}).get("phase") == "twilight":
@@ -189,7 +152,7 @@ class World:
 
     def free(self, x, y):
         a, b, c, d = self.bounds
-        r = 0.38 if self.scene == "library" else 0.32
+        r = 0.32
         return (
             a + r < x < c - r
             and b + r < y < d - r
@@ -318,19 +281,11 @@ class World:
                 v, w = self.manual[:2]
             else:
                 self.manual = None
-        if self.sim:
-            self.sim.base.set_velocity(v, w)
-            self.sim.step(20)
-        else:
-            for _ in range(4):
-                self.data.qvel[:] = [
-                    v * math.cos(yaw),
-                    v * math.sin(yaw),
-                    w,
-                    (v - 0.21 * w) / 0.11,
-                    (v + 0.21 * w) / 0.11,
-                ]
-                mj.mj_step(self.model, self.data)
+        self.drive(v,w)
+
+    def drive(self,v,w):
+        self.sim.base.set_velocity(v, w)
+        self.sim.step(20)
 
     def state(self, frame=False, camera="auto", fly=None):
         x, y, yaw = self.pose()
@@ -345,7 +300,7 @@ class World:
             time=self.data.time - self.start,
             bounds=self.bounds,
             scene=self.scene, robot=self.robot,
-            preset=self.preset,
+            cameras=self.cameras, fast=self.fast,
             z=float(self.base.xpos[2]),
             lift=self.lift.state if self.lift else None,
             light=self.sim.light.state if self.sim else None,
@@ -359,9 +314,9 @@ class World:
         )
         if frame:
             if camera == "auto":
-                camera = "observer" if self.preset and x < 1.55 else "head_camera"
-            if camera not in ("head_camera", "observer"):
-                raise ValueError("Expected auto, observer or head_camera")
+                camera = self.cameras[0]
+            if camera not in self.cameras:
+                raise ValueError("Choose a camera listed in sim.status")
             result["camera"] = camera
             # Initialize the free view from the actual active camera.
             i = self.model.camera(camera).id
@@ -384,7 +339,7 @@ class World:
                 finally:
                     pos[:], mat[:] = old
             out = io.BytesIO()
-            Image.fromarray(pixels).save(out, "JPEG", quality=77 if self.fast else 84, subsampling=2)
+            Image.fromarray(pixels).save(out, "JPEG", quality=86 if self.fast else 94, subsampling=2 if self.fast else 0)
             result["image"] = base64.b64encode(out.getvalue()).decode()
         return result
 
@@ -470,6 +425,12 @@ def rpc(action, args):
 
 
 def main(action, args):
+    if action == "sim.catalog":
+        python = Path(args.get("simPython") or "~/.venvs/embodiedosworld/bin/python").expanduser()
+        code = ("import json; from embodiedosworld.robots import ROBOTS; "
+                "print(json.dumps(sorted(k for k,v in ROBOTS.items() if 'base' in v.devices)))")
+        out = subprocess.check_output([str(python), "-B", "-c", code], text=True,timeout=20)
+        return dict(ok=True,robots=json.loads(out.splitlines()[-1]))
     if action in ("sim.sense", "sim.twist"):
         raise ValueError("Internal simulation action")
     with (ROOT / "simulation.lock").open("a") as lock:
@@ -509,7 +470,7 @@ def main(action, args):
                     "-B",
                     str(Path(__file__).resolve()),
                     "--serve",
-                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset", "robot", "fast")}),
+                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "sceneName", "robot", "fast")}),
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=output,

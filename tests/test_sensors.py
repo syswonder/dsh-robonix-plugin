@@ -16,12 +16,70 @@ except ImportError:
     mujoco = None
 
 
+def indoor():
+    walls = [(0, -3, 8, 0.1), (0, 3, 8, 0.1), (-4, 0, 0.1, 6), (4, 0, 0.1, 6)]
+    boxes = [(-2, 1, 1, 1.6), (2, -1, 1, 1.6), (1, 2, 0.8, 0.7)]
+    xml = """<mujoco><option timestep=".005"/><asset>
+    <texture name="floor" type="2d" builtin="checker" width="128" height="128"
+      rgb1=".44 .49 .54" rgb2=".52 .57 .61"/>
+    <material name="tiles" texture="floor" texrepeat="8 6"/></asset>
+    <worldbody><light pos="0 0 4" dir="0 0 -1"/>
+    <geom type="plane" size="4 3 .1" material="tiles"/>"""
+    for x, y, w, h in walls + boxes:
+        z, color = (
+            (1, ".68 .77 .85") if (x, y, w, h) in walls else (0.45, ".85 .42 .17")
+        )
+        xml += f'<geom type="box" pos="{x} {y} {z}" size="{w / 2} {h / 2} {z}" rgba="{color} 1"/>'
+    xml += """<body name="base_link" pos="0 0 .16">
+    <joint type="slide" axis="1 0 0"/><joint type="slide" axis="0 1 0"/>
+    <joint type="hinge" axis="0 0 1"/>
+    <geom type="cylinder" size=".21 .09" rgba=".1 .5 .9 1"/>
+    <camera name="head_camera" pos=".14 0 .39" xyaxes="0 -1 0 .18 0 1" fovy="68"/>"""
+    for y in (0.21, -0.21):
+        xml += f"""<body pos="0 {y} -.05"><joint type="hinge" axis="0 1 0"/>
+          <geom type="cylinder" size=".11 .03" euler="90 0 0" rgba=".12 .12 .15 1"/></body>"""
+    model = mujoco.MjModel.from_xml_string(xml + "</body></worldbody></mujoco>")
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    return model, data, boxes
+
+
+class FixtureWorld(sim.World):
+    def __init__(self):
+        self.paused=False
+        self.manual=None
+        self.route=[]
+        self.scene=self.robot='fixture'
+        self.lift=self.sim=None
+        self.level=0.
+        self.model,self.data,self.boxes=indoor()
+        self.bounds=[-4,-3,4,3]
+        self.base=self.data.body('base_link')
+        self.start=self.data.time
+        self.goal=[0,0]
+        self.size=(0,0)
+        self.cameras=[]
+        self.fast=True
+        self.grid()
+
+    def drive(self,v,w):
+        yaw=self.pose()[2]
+        for _ in range(4):
+            self.data.qvel[:] = [
+                v * math.cos(yaw),
+                v * math.sin(yaw),
+                w,
+                (v - 0.21 * w) / 0.11,
+                (v + 0.21 * w) / 0.11,
+            ]
+            mujoco.mj_step(self.model, self.data)
+
 @unittest.skipUnless(mujoco, "requires MuJoCo")
 class SensorTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(sim, "mj", mujoco, create=True))
         self.enterContext(patch.object(sim.World, "init_renderer", lambda world: None))
-        self.world = sim.World({"scene": "indoor"})
+        self.world = FixtureWorld()
         self.world.renderer = SimpleNamespace(api="test")
         self.world.device = "test"
 

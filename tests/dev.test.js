@@ -7,9 +7,10 @@ import {join} from 'node:path'
 import {request,script} from '../src/transport.js'
 const cfg={host:'fake',rbnx:'true',simPython:'/usr/bin/python3',robonix_home:''}
 test('workspace creation has no prewritten skill, job or run artifacts',()=>{
- const data=request(cfg,'dev.create',{name:'dispatch'})
- for(const k of ['skill/package_manifest.yaml','soma.go2.yaml','navigation/provider.py','primitive/provider.py','mission.py'])assert.ok(data.kit[k])
- for(const k of ['skill/provider.py','skill/policy.py','job.json'])assert.equal(data.kit[k],undefined)
+ const data=request({...cfg,project:'/workspace'},'dev.create',{name:'dispatch',template:'templates/my_app'})
+ assert.equal(data.template,'templates/my_app')
+ assert.equal(data.kit,undefined)
+ assert.throws(()=>request(cfg,'dev.create',{name:'dispatch',template:'../outside'}))
  assert.throws(()=>request(cfg,'dev.inspect',{name:'../outside'}))
  for(const a of ['create','build','write','patch','run','stop'])assert.throws(()=>request(cfg,'dev.'+a,{name:'dispatch'},true))
 })

@@ -10,7 +10,7 @@ import { call, request } from '../src/transport.js'
 test('simulation quality accepts only boolean overrides', () => {
  for(const action of ['sim.start','sim.frame']){
   for(const fast of [true,false,'true',undefined]){
-   assert.equal(request({host:'robot'},action,{fast}).fast,typeof fast==='boolean'?fast:undefined)
+   assert.equal(request({host:'robot'},action,{fast,robot:'mobile',sceneSpec:{blocks:[]}}).fast,typeof fast==='boolean'?fast:undefined)
   }
  }
 })

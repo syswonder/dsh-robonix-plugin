@@ -20,17 +20,21 @@ A DeepSeek Harness plugin for developing [Robonix](https://github.com/syswonder/
 
 Use the **main branch** for the development tools. The published archive contains the earlier preview workflow. [Install from source and connect your Linux host](docs/quickstart.md). Open **Robonix → Manage** beside a new conversation and enable **Allow agent writes** for a trusted host.
 
-Ask DSH to build a one-way guide.
+Start with the configured project.
 
-> Read the dispatch guide with robonix_docs. Use robonix_dev to create first_guide. Write a Python skill that takes a visitor from the street to the upstairs lounge. Test that it never boards a moving lift. Build it, run TIAGo and report the measured final position and Executor plan ID.
+> Inspect this project with robonix_project. List its packages, contracts and deployment manifests. Explain which services depend on which primitives. Do not build or start anything.
 
-Inspect the generated code under **Workspace files**. Run **Go2** on the same build to check reuse. Turn off agent writes when finished. Only the desktop conversation needs a model. The test deployment uses a local offline configuration.
+For the optional one-way guide, use a remote checkout of this repository as the project. The [template](kit/workspace.json) and its Python scripts live in that checkout. The installed plugin contains no example packages. See [workspace templates](docs/workspaces.md) to bring your own.
 
-## What DSH builds
+> Use robonix_dev to create first_guide from template kit. Read GUIDE.md with dev.read and inspect the targets. Write a Python skill that takes a visitor from the street to the upstairs lounge. Test that it never boards a moving lift. Build it, run TIAGo and report the measured final position and Executor plan ID.
+
+Open **Manage → Workspaces**, select your workspace and inspect **Workspace files**. Select the Go2 target and click **Run** to check reuse. Turn off agent writes when finished. Only the desktop conversation needs a model. The test deployment uses a local offline configuration.
+
+## Example workflow
 
 | In the conversation | On the Linux host |
 | --- | --- |
-| Read the [contract guide](knowledge/dispatch.md) | Discover the navigation, pose and lift APIs and the scene coordinates. |
+| Read the [contract guide](kit/GUIDE.md) | Discover the navigation, pose and lift APIs and the scene coordinates. |
 | Create a workspace | Install a [two-floor scene](kit/scene.json), two Soma descriptions and a skill interface. No solution code is supplied. |
 | Write and test | DSH writes the provider, order policy, job and tests. The plugin generates bindings, builds three Robonix packages and runs Python tests. |
 | Run and compare | Boot [TIAGo](kit/robonix_manifest.yaml) or [Go2](kit/robonix_manifest.go2.yaml). Compare the skill digest, Executor result and independently sampled movement. |
@@ -61,7 +65,7 @@ python3 -B docs/dispatch/check.py
 | --- | --- |
 | ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 in the desktop conversation](assets/go2-desktop.png) |
 
-These screenshots show the [earlier preview lesson](docs/preview-lesson.md) with the scene reset. **Simulation** gives you interactive camera and driving controls. **Manage** runs the independent headless deployment and records its results.
+These screenshots show the [earlier preview lesson](docs/preview-lesson.md) with the scene reset. **Simulation** gives you interactive camera and driving controls. **Manage** lists the configured project’s packages and deployments. Open **Workspaces** only when working with an isolated project template.
 
 ## Create and control a scene
 
@@ -69,7 +73,7 @@ The panel follows the desktop language. Existing conversations keep their origin
 
 > Use robonix_scene to list my scenes. Save a new room called evening with a potted plant, lights on and a start time of 18:26. Leave existing scenes unchanged.
 
-Open **Scene library** to review the [scene JSON](knowledge/developer.md), run it or delete a saved scene. Save edits under a fresh name. The agent can list, read and save scenes.
+Select a robot discovered on your host. Open **Scene library** to review the [scene JSON](knowledge/simulation.md), run it or delete a saved scene. Save edits under a fresh name. The agent can list, read and save scenes.
 
 - Click or drag on the map to set a goal. Focus the viewport and use WASD to drive and Space to stop.
 - In Fly mode, drag to look around, use WASD to move and Q/E to descend or ascend.

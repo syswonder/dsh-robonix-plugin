@@ -10,21 +10,23 @@ test('read-only defaults, host/path validation and scene selection',()=>{
  assert.throws(()=>request(cfg,'project.build',{},true))
  assert.throws(()=>request(cfg,'project.status',{package:'../other'},true))
  assert.throws(()=>request(cfg,'config.save',{},true))
- assert.equal(request(cfg,'sim.start',{scene:'twilight',robot:'go2'}).robot,'go2')
- assert.throws(()=>request(cfg,'sim.start',{scene:'library',robot:'go2'}))
- assert.throws(()=>request(cfg,'sim.start',{scene:'twilight',robot:'invalid'}))
- assert.equal(request(cfg,'sim.start',{scene:'twilight',time:'17:20',lamps:false}).sceneSpec.light.time,'17:20')
- assert.equal(request(cfg,'sim.goal',{liftFloor:2}).liftFloor,2)
- assert.ok(!Object.hasOwn(request(cfg,'lesson.create').files,'stargazer/logic.py'))
+ const sceneSpec={schema:'scene.v1',ground:'paving',blocks:[]}
+ const data=request(cfg,'sim.start',{sceneSpec,robot:'other_base',time:'17:20'})
+ assert.equal(data.robot,'other_base')
+ assert.equal(data.sceneSpec.light.time,'17:20')
+ assert.throws(()=>request(cfg,'sim.start',{sceneSpec}))
+ assert.equal(request(cfg,'sim.goal',{liftFloor:7}).liftFloor,7)
+ assert.throws(()=>request(cfg,'lesson.create'))
 })
 test('agent and built-in skill register',()=>{
  let skill
  const tools={}
  apply({inject:(keys,cb)=>{if(keys.includes('skills'))cb({skills:{register:v=>{skill=v}}})},tools:{register:t=>{tools[t.name]=t}}})
  assert.equal(skill.name,'robonix-dev')
- assert.equal(Object.keys(tools).length,9)
+ assert.equal(Object.keys(tools).length,8)
  assert.deepEqual(tools.robonix_client.parameters.properties.action.enum,['client.system'])
- assert.ok(tools.robonix_lesson.parameters.properties.action.enum.includes('lesson.run'))
+ assert.equal(tools.robonix_lesson,undefined)
+ assert.ok(tools.robonix_sim.parameters.properties.action.enum.includes('sim.catalog'))
 })
 test('project inventory survives bootstrap and data stays out of shell code',()=>{
  const data=request(cfg,'project.list')
@@ -70,4 +72,30 @@ test('Client system uses configured Atlas, omits chat and never dispatches tasks
  assert.equal(result.output,undefined)
  globalThis.fetch=async()=>{throw Error('offline')}
  assert.deepEqual(await clientCall('client.system'),{ok:false,error:'offline'})
+})
+
+test('ordinary development does not load a tutorial or preselect a sample scene', async()=>{
+ const tools={}
+ let guide
+ apply({inject:(keys,cb)=>{if(keys.includes('skills'))cb({skills:{register:v=>{guide=v.content}}})},tools:{register:t=>{tools[t.name]=t}}})
+ assert.doesNotMatch(guide,/lesson\.create|skills\/stargazer|next_action|campus_relay/)
+ const docs=query=>tools.robonix_docs.execute({query})
+ for(const key of ['scene','skill','配送','电梯','simulation','development']){
+  assert.doesNotMatch(await docs(key),/lesson\.create|skills\/stargazer|dev\.create/)
+ }
+ assert.throws(()=>request(cfg,'sim.start'))
+})
+
+test('the desktop bundle parses before installation',()=>{
+ const check=spawnSync(process.execPath,['--check','client.js'],{encoding:'utf8'})
+ assert.equal(check.status,0,check.stderr)
+})
+
+test('the installed runtime has no scenario or robot-specific entry points',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const pkg=JSON.parse(readFileSync('package.json','utf8'))
+ assert.ok(!pkg.files.some(f=>/^(kit|examples)(\/|$)/.test(f)))
+ for(const file of ['client.js','src/index.js','src/transport.js','remote/dev.py','remote/runtime.py','remote/simulation.py','knowledge/developer.md']){
+  assert.doesNotMatch(readFileSync(file,'utf8'),/\b(tiago|go2|stargazer|campus_relay)\b|lesson\.(create|run)|Same skill verified/i,file)
+ }
 })

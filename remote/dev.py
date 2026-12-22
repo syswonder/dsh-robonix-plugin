@@ -1,4 +1,4 @@
-"""Workspace operations for the packaged, headless development kit."""
+"""Workspace operations for the project-supplied workspace templates."""
 from contextlib import ExitStack
 import fcntl
 import hashlib
@@ -12,8 +12,17 @@ import sys
 import tempfile
 
 ROOT = Path.home()/'.local/state/robonix-dsh/dev'
-EDIT = ('skill/provider.py','skill/test_skill.py','skill/policy.py','job.json','scene.json')
-ROBOTS = ('tiago','go2')
+def profile(root):
+    data=read(root/'workspace.json',{})
+    targets={}
+    sources=set(files(root))
+    for key,path in data.get('targets',{}).items():
+        if not re.fullmatch(r'[a-zA-Z0-9_-]+',key):
+            raise ValueError('Invalid target identifier')
+        if path in sources and re.fullmatch(r'robonix_manifest(\..+)?\.ya?ml',Path(path).name):
+            targets[key]=path
+    data['targets']=targets
+    return data
 
 
 def read(path, default=None):
@@ -66,32 +75,38 @@ def dispatch(action,d,stack):
     python=str(Path(d['simPython']).expanduser())
     cli=shutil.which(os.path.expanduser(d['rbnx']))
     env=dict(HOME=str(Path.home()),PATH=f'{Path(cli).parent if cli else "/usr/bin"}:{Path.home()}/.local/bin:/usr/local/bin:/usr/bin:/bin',
-             ROBONIX_HOME=os.path.expanduser(d['robonix_home']),EOS_PYTHON=python,
+             ROBONIX_HOME=os.path.expanduser(d['robonix_home']),SIM_PYTHON=python,
              PYTHONDONTWRITEBYTECODE='1',PYTHONUNBUFFERED='1')
     if action=='dev.create':
         if root.exists():
             raise ValueError('Workspace already exists')
-        if not cli or not env['ROBONIX_HOME'] or not Path(python).is_file():
-            raise ValueError('Configure rbnx, Robonix home and simulation Python in Settings')
-        version=run(['rbnx','--version'],env)
-        run([python,'-c','import embodiedosworld,mujoco'],env)
-        run(['python3','-c','import grpc,grpc_tools'],env)
+        if not d.get('project') or not d.get('template'):
+            raise ValueError('Configure a project and choose a template')
+        project=Path(d['project']).expanduser().resolve()
+        template=(project/d['template']).resolve()
+        if not template.is_relative_to(project) or not (template/'workspace.json').is_file():
+            raise ValueError('Choose a template containing workspace.json inside the configured project')
+        if ROOT.is_relative_to(template):
+            raise ValueError('Template contains workspace storage')
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-            for key,value in d['kit'].items():
-                p=Path(tmp)/key
-                if '..' in Path(key).parts or Path(key).is_absolute():
-                    raise ValueError('Invalid template')
-                p.parent.mkdir(parents=True,exist_ok=True)
-                p.write_text(value)
-            (Path(tmp)/'.kit').write_text(version)
-            os.rename(tmp,root)
-        return dict(output=version,workspace=str(root),required=['skill/provider.py','job.json','skill/test_skill.py'])
+            dest=Path(tmp)
+            for key in files(template):
+                if not (template/key).resolve().is_relative_to(template):
+                    raise ValueError('Invalid template path')
+                (dest/key).parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(template/key,dest/key)
+            spec=profile(dest)
+            (dest/'.kit').write_text('1')
+            os.rename(dest,root)
+        return dict(output='Created '+name,workspace=str(root),required=spec.get('required',[]))
     if not (root/'.kit').is_file():
         raise ValueError('Create workspace first')
     os.chdir(root)
     ev=Path('evidence')
     ev.mkdir(exist_ok=True)
-    runs={r:read(ev/(r+'.json')) for r in ROBOTS if (ev/(r+'.json')).exists()}
+    spec=profile(root)
+    targets=spec['targets']
+    runs={r:read(ev/(r+'.json')) for r in targets if (ev/(r+'.json')).exists()}
     if action=='dev.read':
         key=d['file']
         if key not in files(root) or not (root/key).resolve().is_relative_to(root):
@@ -101,7 +116,7 @@ def dispatch(action,d,stack):
         build=read(Path('.built'))
         for r in runs.values():
             r['current']=bool(build and r.get('source_sha256')==build['source_sha256'])
-        return dict(files=files(root),runs=runs,build=build)
+        return dict(files=files(root),runs=runs,build=build,targets=targets,editable=spec.get("editable",[]),required=spec.get("required",[]))
     if action=='dev.stop':
         if not any(v.get('state')=='running' for v in runs.values()):
             raise ValueError('No active mission')
@@ -111,7 +126,7 @@ def dispatch(action,d,stack):
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     if action in ('dev.write','dev.patch'):
         key=d['file']
-        if key not in EDIT or not (root/key).resolve().is_relative_to(root):
+        if key not in spec.get("editable",[]) or key=="workspace.json" or Path(key).is_absolute() or any(part.startswith(".") for part in Path(key).parts) or not (root/key).resolve().is_relative_to(root):
             raise ValueError('Invalid edit path')
         value=d['content']
         if action=='dev.patch':
@@ -124,33 +139,30 @@ def dispatch(action,d,stack):
             raise ValueError('Empty or oversized file')
         if key.endswith('.json'):
             json.loads(value)
-        else:
+        elif key.endswith('.py'):
             compile(value,key,'exec')
         save(Path(key),value)
         Path('.built').unlink(missing_ok=True)
         return dict(output='Saved '+key)
     paths=files(root)
-    for key in ['skill/provider.py','job.json','skill/test_skill.py']:
+    for key in spec.get('required',[]):
         if key not in paths:
             raise ValueError('Missing '+key)
-    hashes=dict(source_sha256=hash_files(paths),skill_sha256=hash_files(
-        [k for k in paths if k.startswith('skill/') or k=='channels.py']))
+    hashes=dict(source_sha256=hash_files(paths))
+    for component,prefixes in spec.get('components',{}).items():
+        if not re.fullmatch(r'[a-z][a-z0-9_]*',component) or component=='source':
+            raise ValueError('Invalid component name')
+        hashes[component+'_sha256']=hash_files([k for k in paths if k.startswith(tuple(prefixes))])
     if action=='dev.build':
         Path('.built').unlink(missing_ok=True)
-        run(['python3','-B','execute.py','--generate'],env)
-        run(['rbnx','build','-f','robonix_manifest.yaml','--no-update-check'],env)
-        env['PYTHONPATH']=':'.join([run(['rbnx','path','robonix-api'],env).strip(),str(root),
-            str(root/'skill'),str(root/'skill/rbnx-build/codegen/proto_gen'),
-            str(root/'skill/rbnx-build/codegen/robonix_mcp_types')])
-        run(['python3','-B','-c','from provider import provider, guide'],env)
-        tests=run(['python3','-B','-m','unittest','discover','-s','skill','-v'],env)
-        if not re.search(r'Ran [1-9]',tests):
-            raise ValueError('No skill tests discovered')
+        if spec.get('build') not in paths:
+            raise ValueError('Missing workspace build script')
+        tests=run(['python3','-B',spec['build']],env)
         if hash_files(files(root))!=hashes['source_sha256']:
             raise ValueError('Sources changed during build')
         save(Path('.built'),json.dumps(hashes))
         return dict(output=tests,**hashes)
-    if action!='dev.run' or d['robot'] not in ROBOTS:
+    if action!='dev.run' or d['robot'] not in targets or spec.get('runner') not in paths:
         raise ValueError('Invalid action or robot')
     if read(Path('.built'))!=hashes:
         raise ValueError('Build and test current sources first')
@@ -161,7 +173,7 @@ def dispatch(action,d,stack):
     state=dict(state='running',robot=robot,**hashes)
     save(ev/(robot+'.json'),json.dumps(state))
     with (ev/(robot+'.log')).open('w') as log:
-        subprocess.Popen(['python3','-B','mission.py',robot],env=env,stdin=subprocess.DEVNULL,
+        subprocess.Popen(['python3','-B',spec['runner'],robot,targets[robot]],env=env,stdin=subprocess.DEVNULL,
                          stdout=log,stderr=subprocess.STDOUT,start_new_session=True,
                          pass_fds=(lock.fileno(),shared.fileno()))
     return state

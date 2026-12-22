@@ -1,5 +1,8 @@
 """Run one offline deployment and record simulator evidence outside the skill."""
 import json
+import os
+if os.environ.get("SIM_PYTHON"):
+    os.environ["EOS_PYTHON"]=os.environ["SIM_PYTHON"]
 import math
 from pathlib import Path
 import socket
@@ -42,7 +45,7 @@ def sample():
 
 
 def mission():
-    manifest='robonix_manifest'+('.go2' if robot=='go2' else '')+'.yaml'
+    manifest=sys.argv[2]
     if Path('rbnx-boot/state.json').exists():
         raise RuntimeError('Existing boot state, refusing to take over')
     for port in (59743,59744,59745,59751,59761,50091,50094):
@@ -56,7 +59,7 @@ def mission():
     log=base.with_suffix('.boot')
     try:
         with log.open('w') as f:
-            boot=subprocess.Popen(['bash','boot.sh',robot],stdout=f,stderr=subprocess.STDOUT)
+            boot=subprocess.Popen(['bash','boot.sh',robot,manifest],stdout=f,stderr=subprocess.STDOUT)
         while 'state dispatch_skill: StateRegistered -> StateInactive' not in log.read_text():
             check()
             if boot.poll() is not None or time.monotonic()-started>80:

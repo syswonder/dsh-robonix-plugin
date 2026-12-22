@@ -1,0 +1,26 @@
+{
+  "targets": {
+    "tiago": "robonix_manifest.yaml",
+    "go2": "robonix_manifest.go2.yaml"
+  },
+  "editable": [
+    "skill/provider.py",
+    "skill/test_skill.py",
+    "skill/policy.py",
+    "job.json",
+    "scene.json"
+  ],
+  "required": [
+    "skill/provider.py",
+    "skill/test_skill.py",
+    "job.json"
+  ],
+  "build": "build.py",
+  "runner": "mission.py",
+  "components": {
+    "skill": [
+      "skill/",
+      "channels.py"
+    ]
+  }
+}

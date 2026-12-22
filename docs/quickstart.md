@@ -20,6 +20,8 @@ Keep the archive. Restart the app. Open **Robonix** from the sidebar or the righ
 
 ## Connect an existing Linux toolchain
 
+This tutorial uses an optional project template. On Linux clone this repository with `git clone https://github.com/syswonder/dsh-robonix-plugin.git` into a new directory. Select the clone root as your remote project. Confirm `kit/workspace.json` exists. Review the template scripts before enabling writes. For ordinary package management select your own checkout instead. No tutorial files are installed with the plugin.
+
 In **Settings**, choose a trusted SSH alias with key authentication and a verified host key. Enter the remote project directory, absolute path to `rbnx`, **Robonix home**, and the simulation Python executable. Save and connect. The development worker allocates its own directory under `~/.local/state/robonix-dsh/dev/`. It never needs a copy of your DSH model key.
 
 The host must already have the following.
@@ -34,14 +36,14 @@ Enable **Allow agent writes** only for a trusted host and session. Builds, tests
 
 In a new conversation, send the following.
 
-> Read robonix_docs for dispatch. Use robonix_dev to create a new workspace called first_guide. Write a small Python skill, job.json and unittest tests. Guide a visitor from outside to the first-floor landing. Call the lift, enter when it is stopped and open, ride to floor 2 and exit to the lounge at (4, 0). Check actual positions, cancel on navigation timeout, and test a closed door. Build and run on TIAGo. Wait for the final result. Report the Executor plan ID, rise and final position. Leave other workspaces untouched.
+> Use robonix_dev to create first_guide with template kit. Read GUIDE.md using dev.read. Inspect the workspace targets. Write a small Python skill, job.json and unittest tests. Guide a visitor from outside to the first-floor landing. Call the lift, enter when it is stopped and open, ride to floor 2 and exit to the lounge at (4, 0). Check actual positions, cancel on navigation timeout, and test a closed door. Build and run on TIAGo. Wait for the final result. Report the Executor plan ID, rise and final position. Leave other workspaces untouched.
 
 The kit supplies contracts and infrastructure. DSH supplies the provider, job and tests. Use a fresh name on subsequent attempts. No model call is needed inside the robot deployment. The desktop conversation still uses the model you selected in DSH.
 
 ## Check the run
 
-In **Manage → Development workspace**, select `first_guide`. Open **Workspace files** and inspect `skill/provider.py`. The provider should issue navigation goals, check status and call the elevator service. Look for an ascent of about 3.4 m and a final position near (4, 0). Read the plan result and trace before accepting the skill's own report. **Simulation** is an independent interactive preview. The headless verification run does not stream into it.
+In **Manage → Workspaces**, select `first_guide`. Open **Workspace files** and inspect `skill/provider.py`. The provider should issue navigation goals, check status and call the elevator service. Select the TIAGo target and open **Run details**. Look for an ascent of about 3.4 m and a final position near (4, 0). Read the plan result and trace before accepting the skill's own report. **Simulation** is an independent interactive preview. The headless verification run does not stream into it.
 
-To repeat on Go2, click **Run Go2** or ask DSH to use the unchanged build. Compare both digests. Use **Stop** to request shutdown of the owned deployment. A failed run includes diagnostics in `dev.inspect`. Inspect `evidence/<robot>.boot`, `.run` and `.trace.json` on the host if needed. Edit with `dev.patch`, rebuild and rerun both robots after a source change.
+To repeat on Go2, select the Go2 target and click **Run** or ask DSH to use the unchanged build. Compare both digests. Use **Stop** to request shutdown of the owned deployment. A failed run includes diagnostics in `dev.inspect`. Inspect `evidence/<robot>.boot`, `.run` and `.trace.json` on the host if needed. Edit with `dev.patch`, rebuild and rerun both robots after a source change.
 
 [Back to the project](../README.md)

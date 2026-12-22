@@ -298,34 +298,6 @@ def dispatch(action, config):
         home = Path(config["robonix_home"]).expanduser()
         require(home.is_absolute() and home.is_dir(), "invalid robonix_home")
         os.environ["ROBONIX_HOME"] = str(home)
-    if action.startswith("lesson."):
-        pkg = inside(root, "skills/stargazer")
-        if action == "lesson.create":
-            require(not pkg.exists(), "skills/stargazer already exists")
-            res = project("project.new", {"kind":"skill", "name":"stargazer"}, cli, root)
-            if not res["ok"]:
-                return res
-            for path, content in config["files"].items():
-                target = inside(pkg, path)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content)
-            return dict(ok=True, output="Created skills/stargazer. Implement stargazer/logic.py with lesson.write.")
-        logic = inside(pkg, "stargazer/logic.py")
-        require((pkg / "package_manifest.yaml").is_file(), "Run lesson.create first")
-        if action == "lesson.write":
-            compile(config["code"], "logic.py", "exec")
-            with logic.open("x") as stream:
-                stream.write(config["code"])
-            return dict(ok=True, output="Created skills/stargazer/stargazer/logic.py")
-        if action == "lesson.run":
-            api = subprocess.check_output([cli,"path","robonix-api"], cwd=pkg, text=True).strip()
-            gen = pkg / "rbnx-build/codegen"
-            os.environ["PYTHONPATH"] = os.pathsep.join(map(str,[api,pkg,gen/"proto_gen",gen/"robonix_mcp_types"]))
-            return run([sys.executable,"scripts/run_preview.py"],pkg)
-        require(action == "lesson.check", "Unknown lesson action")
-        args = [config[k] for k in ("stage", "floor", "moving", "door")]
-        code = "import sys,json;from stargazer.logic import next_action;print(next_action(*json.loads(sys.argv[1])))"
-        return run([sys.executable, "-B", "-c", code, json.dumps(args)], pkg)
     handler = project if action.startswith("project.") else runtime
     return handler(action, config, cli, root)
 

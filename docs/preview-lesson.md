@@ -1,3 +1,5 @@
+> Archived workflow. The dedicated lesson tool has been removed. Use the [current quick start](quickstart.md).
+
 # Legacy preview lesson
 
 This example uses a separate Atlas and a preview adapter. It does not run the deployment used in the [development workflow](quickstart.md).
