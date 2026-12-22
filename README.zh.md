@@ -39,4 +39,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 两台机器人共用一个决策服务接口。仿真器分别控制轮式底盘和四足步态。两者的机身原点不同，比较时看各自上升的高度。两次仿真都在同一台 Linux 主机上运行。
 
-<img src="assets/tiago.jpg" width="49%" alt="TIAGo"> <img src="assets/go2.jpg" width="49%" alt="Go2">
+| 轮式机器人 TIAGo | 四足机器人 Go2 |
+| --- | --- |
+| ![起点](assets/tiago-desktop.png) | ![起点](assets/go2-desktop.png) |
+| [到达二楼](assets/tiago-finish.png) | [到达二楼及两次运行对比](assets/go2-finish.png) |
