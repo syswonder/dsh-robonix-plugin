@@ -1,0 +1,42 @@
+const {createElement:h,useRef,useEffect}=require('react')
+const id='robonix'
+function Icon(){return h('img',{src:mark,width:18,height:17,alt:''})}
+function apply(ctx){
+ const connection=ctx.get('connection')
+ function Panel(){
+  const ref=useRef(null)
+  useEffect(()=>{
+    const el=ref.current, shadow=el.shadowRoot||el.attachShadow({mode:'open'})
+    const style=document.createElement('style'),root=document.createElement('div')
+    style.textContent=styles
+    root.style.cssText='height:100%;min-height:0;display:flex;flex-direction:column'
+    shadow.replaceChildren(style,root)
+    const abort=new AbortController()
+    const cleanup=mount(root,async(action,args={})=>{
+     const result=await connection.rpc.call('/robonix','dispatch',{action,args},abort.signal)
+     if(!result.ok)throw Error(result.error.message)
+     return result.value
+    })
+    return ()=>{abort.abort();cleanup?.();shadow.replaceChildren()}
+  },[])
+  return h('div',{ref,style:{width:'100%',height:'100%',flex:1,minHeight:0,minWidth:0,overflow:'auto'}})
+ }
+
+ function Launcher(){
+   useEffect(()=>{
+     ctx.layout.selectPanel(null)
+     requestAnimationFrame(()=>ctx.sidebarRight.openTab(id))
+   },[])
+   return null
+ }
+ ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:id},Launcher))
+ ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:5,label:()=>'Robonix'},Icon))
+ ctx.effect(()=>ctx.sidebarRightTabs.register({
+   id,kind:id,multiple:false,priority:'extension',title:()=>'Robonix',
+   guide:[{id:'open',order:12,title:()=>'Robonix',description:()=>'查看仿真、与机器人对话、管理远程部署',icon:Icon}]
+ }), 'robonix.tab')
+ for(const [name,view] of [['sidebar.right.pane.tab',Panel],['sidebar.right.pane.tab.title',()=>h('span',{style:{display:'inline-flex',alignItems:'center',gap:6}},h(Icon),'Robonix')]]){
+   ctx.effect(()=>ctx.slots.inject(name,()=>ctx.slots.register({name,key:id,inject:()=>({})},view)),name)
+ }
+}
+return {inject:['slots','connection','sidebarRightTabs','sidebarRight','layout'],apply}

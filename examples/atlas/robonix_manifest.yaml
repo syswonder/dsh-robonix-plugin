@@ -1,0 +1,4 @@
+name: dsh-smoke
+system:
+  atlas:
+    listen: 127.0.0.1:59743

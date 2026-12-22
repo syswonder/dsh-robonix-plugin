@@ -1,0 +1,15 @@
+manifestVersion: 1
+package:
+  name: robonix.service.temperature
+  version: 0.1.0
+  description: Local Celsius to Fahrenheit conversion via gRPC.
+  tags: [service, example]
+  maintainers: [Example Maintainer <example@example.com>]
+  license: Apache-2.0
+
+build: bash build.sh
+start: python3 server.py
+capabilities:
+  - name: robonix/service/temperature/convert
+    transport: grpc
+depends: []
