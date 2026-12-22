@@ -4,7 +4,7 @@ A DeepSeek Harness plugin for developing [Robonix](https://github.com/syswonder/
 
 [Quick Start](#quick-start) · [Host setup](docs/quickstart.md) · [Roadmap](#roadmap) · [Chinese guide](README.zh.md)
 
-![DeepSeek Harness and the Robonix development panel](assets/teaser.png)
+![DeepSeek Harness and the Robonix development panel](https://github.com/syswonder/dsh-robonix-plugin/releases/download/v0.1.1/teaser.png)
 
 ## What you can do today
 
@@ -63,7 +63,7 @@ python3 -B docs/dispatch/check.py
 
 | TIAGo | Go2 |
 | --- | --- |
-| ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 in the desktop conversation](assets/go2-desktop.png) |
+| ![TIAGo in the desktop conversation](https://github.com/syswonder/dsh-robonix-plugin/releases/download/v0.1.1/tiago-desktop.png) | ![Go2 in the desktop conversation](https://github.com/syswonder/dsh-robonix-plugin/releases/download/v0.1.1/go2-desktop.png) |
 
 These screenshots show the [earlier preview lesson](docs/preview-lesson.md) with the scene reset. **Simulation** gives you interactive camera and driving controls. **Manage** lists the configured project’s packages and deployments. Open **Workspaces** only when working with an isolated project template.
 

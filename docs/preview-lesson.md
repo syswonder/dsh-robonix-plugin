@@ -26,7 +26,7 @@ Open a new conversation and send this prompt.
 
 The scaffold supplies the interface, provider, tests and route driver. The agent writes `next_action(stage, floor, moving, door)` in `skills/stargazer/stargazer/logic.py`. The function decides when to call, enter and leave the lift. The driver supplies the waypoints and reads the simulated lift sensors.
 
-![Mac desktop showing the decision trace with the street scene reset to its starting position](../assets/tiago-desktop.png)
+![Mac desktop showing the decision trace with the street scene reset to its starting position](https://github.com/syswonder/dsh-robonix-plugin/releases/download/v0.1.1/tiago-desktop.png)
 
 *DeepSeek Harness on macOS after the run. The scene has been reset to the starting position.*
 
@@ -48,7 +48,7 @@ Continue in the same chat.
 
 If the app still reports TIAGo after upgrading, quit and reopen DeepSeek Harness to reload the tool definitions. Check the robot before starting the skill.
 
-![Go2 at the starting point beside the comparison report](../assets/go2-desktop.png)
+![Go2 at the starting point beside the comparison report](https://github.com/syswonder/dsh-robonix-plugin/releases/download/v0.1.1/go2-desktop.png)
 
 [Recorded run](reuse.txt) · TIAGo finished at 3.402 m and Go2 at 3.720 m. Both reached the upstairs lounge with the same six decisions.
 
