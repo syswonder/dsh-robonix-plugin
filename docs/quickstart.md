@@ -22,7 +22,7 @@ Keep the archive. Restart the app. Open **Robonix** from the sidebar or the righ
 
 This tutorial uses an optional project template. On Linux clone this repository with `git clone https://github.com/syswonder/dsh-robonix-plugin.git` into a new directory. Select the clone root as your remote project. Confirm `kit/workspace.json` exists. Review the template scripts before enabling writes. For ordinary package management select your own checkout instead. No tutorial files are installed with the plugin.
 
-In **Settings**, choose a trusted SSH alias with key authentication and a verified host key. Enter the remote project directory, absolute path to `rbnx`, **Robonix home**, and the simulation Python executable. Save and connect. The development worker allocates its own directory under `~/.local/state/robonix-dsh/dev/`. It never needs a copy of your DSH model key.
+In **Settings**, enter the Linux development host IP address, hostname or SSH alias. Leave username and port blank to use your SSH configuration. Verify the host key and set up key authentication first. Enter the remote project directory. Under **Tool paths**, set the absolute path to `rbnx`, **Robonix home** and the simulation Python executable if needed. Choose **Save and connect**. Click **SSH** to check the saved destination or reconnect. The development worker allocates its own directory under `~/.local/state/robonix-dsh/dev/`. It never needs a copy of your DSH model key.
 
 The host must already have the following.
 

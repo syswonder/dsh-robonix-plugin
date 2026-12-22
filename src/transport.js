@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import {sceneStore} from './scenes.js'
 import { spawn } from 'node:child_process'
 import { readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -7,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
-const defaults = { host:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
+const defaults = { host:'',user:'',port:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
 export const actions = ['dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop','scene.list','scene.save','scene.read','scene.delete','sim.place','connect','sim.catalog','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
 const readOnly = new Set(['dev.list','dev.read','dev.inspect','scene.list','scene.read','project.status','project.logs','project.list','connect','sim.catalog','sim.status','sim.frame','runtime.status','runtime.logs'])
 export function normalize(input) {
@@ -18,7 +19,9 @@ export function normalize(input) {
   if(v.length>512||/[\x00-\x1f]/.test(v))throw Error('Invalid '+k)
   if(v)cfg[k]=v
  }
- if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(cfg.host))throw Error('Enter an SSH alias from ~/.ssh/config')
+ if(!isIP(cfg.host)&&(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$/.test(cfg.host)||/^[0-9.]+$/.test(cfg.host)))throw Error('Enter an IP address, hostname or SSH alias')
+ if(cfg.user&&!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(cfg.user))throw Error('Invalid SSH username')
+ if(cfg.port&&(!/^[1-9][0-9]{0,4}$/.test(cfg.port)||Number(cfg.port)>65535))throw Error('SSH port must be between 1 and 65535')
  return cfg
 }
 function load(){
@@ -51,6 +54,8 @@ export function request(cfg,action,args={},agent=false){
    data[key]=args[key]
  }
  delete data.host
+ delete data.user
+ delete data.port
  delete data.agentWrite
  if((action==='sim.start'||action==='sim.frame')&&typeof args.fast==='boolean')data.fast=args.fast
  if(action==='sim.frame'&&typeof args.camera==='string')data.camera=args.camera
@@ -106,9 +111,13 @@ const opts=['-T','-o','BatchMode=yes','-o','ForwardAgent=no','-o','ClearAllForwa
 // Two explicit requests can overlap network transfer and rendering. The
 // bridge processes each command once, in order. Never replay drive inputs.
 let stream
-function nextFrame(host,camera='auto',fly,drive,fast){
+export function sshTarget({host,user,port}){
+ return [...(user?['-l',user]:[]),...(port?['-p',port]:[]),'--',host]
+}
+function nextFrame(cfg,camera='auto',fly,drive,fast){
  const line=JSON.stringify(['sim.frame',{camera,fly,drive,fast}])+'\n'
- if(stream?.host!==host)stream?.close()
+ const target=JSON.stringify(sshTarget(cfg))
+ if(stream?.target!==target)stream?.close()
  if(!stream){
   const reader = `import sys,socket,os
 path=os.path.expanduser("~/.local/state/robonix-dsh/simulation.sock")
@@ -120,10 +129,10 @@ for line in sys.stdin.buffer:
   while chunk:=s.recv(65536):
    sys.stdout.buffer.write(chunk)
   sys.stdout.buffer.write(bytes([10]))`
-  const child=spawn('/usr/bin/ssh',[...opts,'--',host,"python3 -u -c '"+reader+"'"])
+  const child=spawn('/usr/bin/ssh',[...opts,...sshTarget(cfg),"python3 -u -c '"+reader+"'"])
   const pending=[]
   let buf='',err='',idle
-  const channel=stream={host,close(message){
+  const channel=stream={target,close(message){
    if(channel!==stream)return
    stream=null
    clearTimeout(idle)
@@ -171,9 +180,9 @@ for line in sys.stdin.buffer:
  }
  return stream.send(line)
 }
-function sshb(host,script,timeout,signal){
+function sshb(cfg,script,timeout,signal){
  return new Promise((resolve,reject)=>{
-  const child=spawn('/usr/bin/ssh',[...opts,'--',host,'bash -seuo pipefail'],{timeout,signal})
+  const child=spawn('/usr/bin/ssh',[...opts,...sshTarget(cfg),'bash -seuo pipefail'],{timeout,signal})
   let out='',err=''
   child.stdout.on('data',b=>{out+=b;if(out.length>2000000)child.kill()})
   child.stderr.on('data',b=>{err=(err+b).slice(-1000)})
@@ -208,8 +217,8 @@ export async function call(action,args={},agent=false,signal){
     args={...args,scene:'custom',sceneJSON}
   }
   const data=request(cfg,action,args,agent)
-  if(action==='sim.frame'&&!agent)return await nextFrame(cfg.host,data.camera,args.fly,args.drive,data.fast)
+  if(action==='sim.frame'&&!agent)return await nextFrame(cfg,data.camera,args.fly,args.drive,data.fast)
   if(action==='sim.stop')stream?.close()
-  return await sshb(cfg.host,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
+  return await sshb(cfg,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
  }catch(e){return {ok:false,error:e.message}}
 }

@@ -5,7 +5,7 @@ import cp from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { call, request } from '../src/transport.js'
+import { call, request, normalize, sshTarget } from '../src/transport.js'
 
 test('simulation quality accepts only boolean overrides', () => {
  for(const action of ['sim.start','sim.frame']){
@@ -61,4 +61,16 @@ test('pipelined frames stay ordered, bounded, and never replay on failure', asyn
  const pair=[call('sim.frame'),call('sim.frame')]
  children[2].stdout.write('invalid\n')
  for(const frame of await Promise.all(pair))assert.equal(frame.error,'Malformed frame')
+})
+
+test('SSH address and optional overrides stay separate from remote payloads', () => {
+ assert.deepEqual(sshTarget(normalize({host:'my_lab'})),['--','my_lab'])
+ for(const host of ['192.0.2.5','2001:db8::5','lab.example.org']){
+  const cfg=normalize({host,user:'dev',port:2222})
+  assert.deepEqual(sshTarget(cfg),['-l','dev','-p','2222','--',host])
+  const payload=request(cfg,'project.list')
+  for(const key of ['host','user','port'])assert.ok(!(key in payload))
+ }
+ for(const bad of [{port:0},{port:65536},{port:'1 -v'},{user:'-v'},{host:'999.1.1.1'},{host:'u@host'}])
+  assert.throws(()=>normalize({host:'lab',...bad}))
 })

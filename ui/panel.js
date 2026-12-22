@@ -1,4 +1,18 @@
 const zh = {
+  "Set the robot IP and Atlas port in Robonix Client. SSH settings only affect the development host.":"请在 Robonix Client 中设置机器人 IP 和 Atlas 端口。SSH 设置只用于连接开发主机。",
+  "Connect a development host in Settings to use this section.":"请先在设置中连接开发主机。","Client":"客户端","Open Settings":"打开设置",
+
+  "SSH connection":"SSH 连接","Edit connection":"编辑连接","Reconnect":"重新连接","Connected":"已连接","Connecting…":"正在连接…",
+  "Development host":"开发主机","IP address or hostname":"IP 地址或主机名","192.0.2.10 or SSH alias":"192.0.2.10 或 SSH 别名",
+  "SSH username":"SSH 用户名","SSH port":"SSH 端口","SSH default":"使用 SSH 默认值",
+  "Use a trusted Linux host with SSH key access. Leave username and port blank to use your SSH configuration.":"使用已验证主机密钥且支持密钥登录的 Linux 主机。用户名和端口留空时沿用 SSH 配置。",
+  "Remote project folder":"远程项目目录","Tool paths":"工具路径","Agent permissions":"智能体权限",
+  "Allow builds, tests and changes on this host. Only enable for trusted projects.":"允许在此主机上构建、测试和修改文件。仅对可信项目开启。",
+  "Save and connect":"保存并连接","Saved":"已保存","Choose a robot first":"请先选择机器人","Choose a scene or create one in the scene library":"请选择场景或在场景库中新建",
+  "Enter an IP address, hostname or SSH alias":"请输入 IP 地址、主机名或 SSH 别名","Invalid SSH username":"SSH 用户名无效","SSH port must be between 1 and 65535":"SSH 端口应为 1 至 65535",
+  "Project":"项目","Launch simulation":"启动仿真","Choose a saved scene and a robot, then start the simulation.":"选择已保存的场景和机器人，然后启动仿真。",
+  "Enter a remote project folder":"请输入远程项目目录","Saved host":"已保存的主机","No saved host":"尚未配置主机",
+
   "Previous build":"历史构建","Check workspace":"查看工作区","Write file":"写入文件","Build and test":"构建与测试","Run mission":"执行任务","Stop mission":"停止任务","Read file":"读取文件","List workspaces":"列出工作区","Create workspace":"创建工作区",
   "No deployment manifest in this project":"当前项目没有部署清单",
   "No package found":"未发现功能包",
@@ -241,7 +255,39 @@ export function mount(root, call) {
   logo.src=wordmark
   logo.alt='Robonix'
   const nav = element(header,'nav','grow')
-  const host = button(header,t('Offline'),()=>show('config'),'host','host')
+  const host = button(header,t('Offline'),()=>toggleConnection(connection.hidden),'host','host')
+  host.title=t('SSH connection')
+  host.setAttribute('aria-expanded','false')
+  const connection=box(ui,'connection')
+  connection.hidden=true
+  const destination=span(connection,'','grow')
+  destination.setAttribute('role','status')
+  const reconnect=button(connection,t('Reconnect'),async()=>{
+    if(busy)return
+    await command('connect')
+    if(connected&&active==='run'){inventory();if(!workspaces.hidden)refreshDev()}
+  },'reset')
+  button(connection,t('Edit connection'),()=>{
+    toggleConnection(false)
+    show('config')
+    inputs.host.focus()
+    inputs.host.select()
+  })
+  function describeConnection(status){
+    const {host:name,user,port}=saved
+    const address=name?.includes(':')?'['+name+']':name
+    destination.textContent=name?[status||t(connected?'Connected':'Saved host'),(user?user+'@':'')+address+(port?':'+port:'')].join(' · '):t('No saved host')
+    reconnect.hidden=!name
+  }
+  function toggleConnection(open){
+    describeConnection()
+    connection.hidden=!open
+    host.setAttribute('aria-expanded',String(open))
+    if(open)ui.scrollTop=0
+  }
+  header.onkeydown=connection.onkeydown=e=>{
+    if(e.key==='Escape'&&!connection.hidden){toggleConnection(false);host.focus()}
+  }
   const main = element(ui,'main')
   const alert = box(main,'notice')
   alert.setAttribute('role','alert')
@@ -250,7 +296,8 @@ export function mount(root, call) {
   let state = {}, dragging, projection, connected = false
   function show(id) {
     if(active==='sim'){release();if(ui.classList.contains('focus'))focusView(false)}
-    if(id==='run'&&!connected){show('config');return}
+    if(id==='run'&&!connected)manage(2)
+    if(id!==active)ui.scrollTop=0
     active = id
     for (const key of Object.keys(pages)) {
       pages[key].hidden = key !== id
@@ -258,7 +305,7 @@ export function mount(root, call) {
     }
     if (id === 'sim') { draw(); schedule(0) }
     terminal.section.hidden=true
-    if (id === 'run' && connected && !busy) { inventory(); if(workspaces.open)refreshDev() }
+    if (id === 'run' && connected && !busy) { inventory(); if(!workspaces.hidden)refreshDev() }
   }
   for (const [id,label,symbol] of [['sim',t('Simulation')],['run',t('Manage')],['config',t('Settings')]]) {
     pages[id] = box(main,'page')
@@ -273,41 +320,52 @@ export function mount(root, call) {
     input.placeholder = placeholder || ''
     return input
   }
-  const settings = card(pages.config,t('Remote workspace'),'host')
+  const settings = card(pages.config,t('Development host'),'host')
+  settings.section.classList.add('sshSettings')
+  const connectionStatus=span(settings.head,'','caption')
+  connectionStatus.setAttribute('role','status')
+  span(settings.section,t('Use a trusted Linux host with SSH key access. Leave username and port blank to use your SSH configuration.'),'caption')
   const fields = box(settings.section,'fields')
   const inputs = {}
   let saved = {}
-  for (const [key,title,hint] of [
-    ['host',t('SSH host alias'),t('Host in ~/.ssh/config')],
-    ['project',t('Project directory'),t('Project root')],
+  inputs.host=field(fields,t('IP address or hostname'),'host',t('192.0.2.10 or SSH alias'))
+  inputs.user=field(fields,t('SSH username'),'user',t('SSH default'))
+  inputs.port=field(fields,t('SSH port'),'port',t('SSH default'))
+  inputs.port.inputMode='numeric'
+  inputs.project=field(fields,t('Remote project folder'),'project','~/Code/my-project')
+  const configActions = box(pages.config,'row actions saveConnection')
+  button(configActions,t('Save'),()=>save(false),'check')
+  button(configActions,t('Save and connect'),()=>save(true),'host','primary')
+  const access=card(pages.config,t('Agent permissions'),'robot')
+  const pathsGroup=element(pages.config,'details','create paths')
+  element(pathsGroup,'summary',null,t('Tool paths'))
+  const pathsGrid=box(pathsGroup,'fields')
+  for(const [key,title,hint] of [
+    ['rbnx',t('rbnx executable'),'rbnx'],['simPython',t('Simulation Python'),'python3'],
     ['robonix_home',t('Robonix home'),'~/.robonix'],['package',t('Package path relative to project'),'.'],
-    ['manifest',t('Manifest relative path')],['rbnx',t('rbnx executable')],['simPython',t('Simulation Python')]
-  ]) inputs[key] = field(fields,title,key,hint)
-  const scope = element(fields,'label','field')
+    ['manifest',t('Manifest relative path'),'robonix_manifest.yaml']
+  ]) inputs[key] = field(pathsGrid,title,key,hint)
+  const scope = element(pathsGrid,'label','field')
   span(scope,t('Code generation'))
   const select = inputs.codegen_scope = element(scope,'select')
   element(select,'option',null,t('Default · rbnx codegen')).value = ''
   element(select,'option',null,t('Package only · robonix-codegen')).value = 'package'
   span(scope,t('Read capabilities contracts and generate bindings in rbnx-build/package-proto.'),'caption')
-  const pathsGroup=element(settings.section,'details','create')
-  element(pathsGroup,'summary',null,t('Advanced paths'))
-  const pathsGrid=box(pathsGroup,'fields')
-  for(const key of ['robonix_home','package','manifest'])pathsGrid.append(inputs[key].parentElement)
-  pathsGrid.append(scope)
-  const permission = element(settings.section,'label','permission row')
+  const permission = element(access.section,'label','permission row')
   const write = element(permission,'input')
   write.type = 'checkbox'
   span(permission,t('Allow agent writes'))
-  const configActions = box(settings.section,'row actions')
-  button(configActions,t('Save'),()=>save(false),'check')
-  button(configActions,t('Connect'),()=>save(true),'host','primary')
+  span(access.section,t('Allow builds, tests and changes on this host. Only enable for trusted projects.'),'caption')
+  pages.config.append(configActions)
+  pages.config.oninput=()=>{connectionStatus.textContent=''}
   async function save(connect) {
+    if(!inputs.project.value.trim()){alert.textContent=t('Enter a remote project folder');inputs.project.focus();return}
     const args = {...saved,agentWrite:write.checked}
     for (const [key,input] of Object.entries(inputs)) args[key] = input.value.trim()
     args.package ||= '.'
     const result = await command('config.save',args)
-    if (result?.ok) saved = result.config || args
-    if (result?.ok && connect && alive && (await command('connect'))?.ok && alive) show('sim')
+    if (result?.ok){saved = result.config || args;describeConnection();connectionStatus.textContent=t('Saved')}
+    if (result?.ok && connect && alive && (await command('connect'))?.ok && alive) {toggleConnection(false);show('run')}
   }
   const frameNotice = box(pages.sim,'notice')
   frameNotice.setAttribute('role','status')
@@ -335,8 +393,8 @@ export function mount(root, call) {
   element(quality,'option',null,t('Quality')+' · 1080p').value='hd'
   element(quality,'option',null,t('Performance')+' · 720p').value='fast'
   const start = button(controls,t('Start'),()=>{
-    if(!previewModel.value){previewModel.focus();return}
-    if(!picker.value){library.open=true;spec.focus();return}
+    if(!previewModel.value){alert.textContent=t('Choose a robot first');previewModel.focus();return}
+    if(!picker.value){alert.textContent=t('Choose a scene or create one in the scene library');library.open=true;spec.focus();return}
     command('sim.start',{savedScene:picker.value,robot:previewModel.value})
   },'play','primary')
   const pause = button(controls,t('Pause'),simAction('pause'),'pause')
@@ -348,6 +406,15 @@ export function mount(root, call) {
   for(const b of [reset,stop])compact(b)
   const stage=box(pages.sim,'stage')
   const views = box(stage,'views')
+  const launch=box(stage,'launch')
+  element(launch,'strong',null,t('Launch simulation'))
+  span(launch,t('Choose a saved scene and a robot, then start the simulation.'),'caption')
+  const choices=box(launch,'choices')
+  for(const el of [picker,previewModel,quality]){
+    const label=element(choices,'label','field')
+    span(label,el.getAttribute('aria-label'))
+    label.append(el)
+  }
   stage.append(controls)
   const rgb = card(views,t('Camera'),'cam')
   const camera=element(controls,'select','camera')
@@ -563,7 +630,7 @@ export function mount(root, call) {
     const name=savedScenes.value
     if(name&&confirm(t('Delete saved scene “')+name+'”?')&&(await local('delete',{name})).ok)await refreshScenes()
   },null,'danger')
-  const chat=box(pages.sim,'chat')
+  const chat=box(pages.run,'chat')
   const ch=box(chat,'row')
   element(ch,'strong','grow','Robonix Client')
   const full=element(ch,'a','clientLink',t('Open Client')+' ↗')
@@ -605,15 +672,9 @@ export function mount(root, call) {
   }
   dest.textContent=t('Local · 7860')
   clientState()
-  const workspaces=element(pages.run,'details','create workspaces')
-  element(workspaces,'summary',null,t('Workspaces'))
+  const workspaces=box(pages.run,'workspaces')
   const dev=card(workspaces,t('Development workspace'),'sim')
   span(dev.section,t('Separate from the configured project.'),'caption')
-  workspaces.ontoggle=()=>{
-    clearTimeout(devTimer)
-    devVersion++
-    if(workspaces.open)refreshDev()
-  }
   dev.section.classList.add('dev')
   button(dev.head,t('Refresh'),()=>refreshDev())
   const workspace=element(dev.section,'select','pick')
@@ -688,10 +749,10 @@ export function mount(root, call) {
     }
   }
   async function refreshDev(name=workspace.value,list=true){
-    if(active!=='run'||!workspaces.open||!alive||!connected||devPending)return
+    if(active!=='run'||workspaces.hidden||!alive||!connected||devPending)return
     const version=++devVersion
     clearTimeout(devTimer)
-    const current=()=>alive&&connected&&workspaces.open&&version===devVersion
+    const current=()=>alive&&connected&&!workspaces.hidden&&version===devVersion
     devStatus.textContent=''
     if(list){
       const r=await request('dev.list',{})
@@ -768,7 +829,7 @@ export function mount(root, call) {
       const key=JSON.stringify(items)
       if(last===key)return
       last=key;feed.replaceChildren()
-      if(workspaces.open&&active==='run'&&items.some(e=>e.agent&&['dev.create','dev.write','dev.patch','dev.build','dev.run','dev.stop'].includes(e.action)))refreshDev()
+      if(!workspaces.hidden&&active==='run'&&items.some(e=>e.agent&&['dev.create','dev.write','dev.patch','dev.build','dev.run','dev.stop'].includes(e.action)))refreshDev()
       if(library.open&&items.some(e=>e.action==='scene.save'))refreshScenes()
       for(const e of items){
         const row=box(feed,'entry')
@@ -877,7 +938,35 @@ export function mount(root, call) {
     if (!name.value.trim()) { name.focus(); return }
     command('project.new',{name:name.value.trim(),kind:kind.value})
   },'plus','primary')
-  pages.run.append(project.section,create.section,runtime.section,system.section,workspaces)
+  span(chat,t('Set the robot IP and Atlas port in Robonix Client. SSH settings only affect the development host.'),'caption')
+  const offline=box(pages.run,'row offline')
+  span(offline,t('Connect a development host in Settings to use this section.'),'caption grow')
+  button(offline,t('Open Settings'),()=>show('config'))
+  const groups=box(pages.run,'row groups')
+  pages.run.prepend(groups)
+  const sections=[
+    ['Project',[source.section,project.section,create.section]],
+    ['Deployment',[runtime.section]],['Client',[chat,system.section]],['Workspaces',[workspaces]]
+  ]
+  let groupIndex=0
+  function manage(index){
+    groupIndex=index
+    offline.hidden=connected||index===2
+    sections.forEach(([,nodes],i)=>{
+      for(const node of nodes)node.hidden=i!==index||!offline.hidden
+      groups.children[i].setAttribute('aria-pressed',String(i===index))
+    })
+    clearTimeout(devTimer)
+    devVersion++
+    if(index===3&&connected&&!busy)refreshDev()
+    if(index===2)clientState()
+    if(index===1&&manifests.value&&!busy)deploymentStatus()
+  }
+  sections.forEach(([key,nodes],index)=>{
+    button(groups,t(key),()=>manage(index))
+    pages.run.append(...nodes)
+  })
+  manage(0)
   clearInventory()
   const terminal = card(main,t('Output'),'log')
   const actionLabel = span(terminal.head,'','caption')
@@ -969,6 +1058,7 @@ export function mount(root, call) {
       fps.textContent=''
     }
     focus.hidden=fps.hidden=toolsRow.hidden=!running
+    launch.hidden=running
     quality.hidden=running
     refresh.hidden=running
     if(s.cameras&&camera.dataset.names!==JSON.stringify(s.cameras)){
@@ -1052,6 +1142,7 @@ export function mount(root, call) {
   }
   function lock(value) {
     busy = value
+    reconnect.disabled=value
     for (const e of main.querySelectorAll('button,input,select')) e.disabled = value
   }
   async function command(id,args={}) {
@@ -1067,26 +1158,30 @@ export function mount(root, call) {
     clearTimeout(timer)
     lock(true)
     alert.textContent = ''
-    terminal.section.hidden = id.startsWith('sim.')||id==='connect'
+    terminal.section.hidden = id.startsWith('sim.')||id==='connect'||id==='config.save'
     if(['sim.reset','sim.stop','sim.start'].includes(id)){release();mode.value='nav';mode.onchange()}
     if(id==='sim.start')simBadge.textContent=t('Loading…')
     actionLabel.textContent = id
     output.textContent = t('Running…')
+    if(id==='connect'){connectionStatus.textContent=t('Connecting…');describeConnection(connectionStatus.textContent)}
     const res = await request(id,args)
     if (!alive) return
-    if (!res.ok) alert.textContent = res.error || t('Failed')
+    if (!res.ok) alert.textContent = t(res.error || 'Failed')
     output.textContent = res.output || res.error || (res.ok?t('Done'):t('Failed'))
-    if(id==='config.save'&&res.ok&&(res.config.host!==saved.host||res.config.project!==saved.project))clearInventory()
+    if(id==='config.save'&&res.ok&&(['host','port','user','project'].some(k=>res.config[k]!==saved[k])))clearInventory()
     if ((id === 'config.save' && res.ok) || id === 'connect') {
       devVersion++
       clearTimeout(devTimer)
       workspace.replaceChildren()
-      workspaces.open=false
+
       workspace.hidden=devBody.hidden=true
       fileText.textContent=devStatus.textContent=''
       connected = id === 'connect' && res.ok
+      manage(active==='config'?0:groupIndex)
       host.lastChild.textContent = connected ? 'SSH' : t('Offline')
       host.classList.toggle('live',connected)
+      connectionStatus.textContent=t(connected?'Connected':'Offline')
+      describeConnection(connected?undefined:t('Offline'))
       render({})
       runtimeBadge.textContent = t('Unknown')
       runtimeBadge.classList.remove('live')
@@ -1125,6 +1220,7 @@ export function mount(root, call) {
       return
     }
     saved = res.config
+    describeConnection()
     for (const [key,e] of Object.entries(inputs)) e.value = res.config[key] || ''
     select.value = saved.codegen_scope === 'package' ? 'package' : ''
     write.checked = res.config.agentWrite === true
