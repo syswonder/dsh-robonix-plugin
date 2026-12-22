@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/primitive/eos/lift"
+version = "1"
+kind = "primitive"
+idl = "eosbase/srv/Lift.srv"
+description = "Lift in the simulated building."
+
+[mode]
+type = "rpc"

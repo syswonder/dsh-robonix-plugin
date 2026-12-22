@@ -135,6 +135,8 @@ class World:
         else:
             self.model, self.data, self.boxes = indoor()
             self.bounds = [-4, -3, 4, 3]
+        self.fast = request.get("fast") is True
+        self.size = (960, 540) if self.fast else (1280, 720)
         self.init_renderer()
         self.base = self.data.body(self.sim.robot.base if self.sim else "base_link")
         self.start = self.data.time
@@ -150,7 +152,7 @@ class World:
         if uuids != [os.environ["CUDA_VISIBLE_DEVICES"]]:
             raise RuntimeError(f"Vulkan GPU mismatch: {uuids}")
         self.device = dict(fields)["deviceName"]
-        self.renderer = Filament(self.model, self.data, 1280, 720, preset="fast")
+        self.renderer = Filament(self.model, self.data, *self.size, preset="fast")
         # The live feed uses a single exposure. EOW refreshes display settings
         # on a lighting revision, so preserve this choice across updates.
         if self.sim and self.sim.light and (self.sim.light.state or {}).get("phase") == "twilight":
@@ -200,6 +202,31 @@ class World:
     def pose(self):
         x, y = self.base.xpos[:2]
         return float(x), float(y), math.atan2(self.base.xmat[3], self.base.xmat[0])
+
+    def scan(self):
+        """Horizontal ranges in metres, forward first, CCW every 2 degrees."""
+        import numpy as np
+
+        n = 180
+        x, y, yaw = self.pose()
+        origin = np.array([x, y, self.base.xpos[2] + .15])
+        angles = yaw + np.arange(n) * (math.tau / n)
+        rays = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(n)))
+        ids = np.empty(n, dtype=np.int32)
+        ranges = np.empty(n)
+        # bodyexclude alone misses attached wheels, arms and sensors. This
+        # worker is single-threaded. Restore render groups before returning.
+        groups = self.model.geom_group
+        saved = groups.copy()
+        roots = self.model.body_rootid
+        try:
+            groups[:] = roots[self.model.geom_bodyid] == roots[self.base.id]
+            mj.mj_multiRay(self.model, self.data, origin, rays.ravel(),
+                           np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8),
+                           True, -1, ids, ranges, normal=None, nray=n, cutoff=8.)
+        finally:
+            groups[:] = saved
+        return np.where((ranges >= 0) & (ranges < 8), ranges, 8.).tolist()
 
     def call_lift(self, floor):
         if not self.lift or type(floor) is not int or floor not in self.lift.stops:
@@ -327,8 +354,8 @@ class World:
             backend=self.renderer.api,
             device=self.device,
             gpuUUID=os.environ["CUDA_VISIBLE_DEVICES"],
-            width=1280,
-            height=720,
+            width=self.size[0],
+            height=self.size[1],
         )
         if frame:
             if camera == "auto":
@@ -336,14 +363,17 @@ class World:
             if camera not in ("head_camera", "observer"):
                 raise ValueError("Expected auto, observer or head_camera")
             result["camera"] = camera
+            # Initialize the free view from the actual active camera.
+            i = self.model.camera(camera).id
+            pos, mat = self.data.cam_xpos[i], self.data.cam_xmat[i]
             if fly is None:
+                result["viewPose"] = [*pos.tolist(), math.atan2(-mat[5], -mat[2]),
+                                      math.asin(max(-1., min(1., -mat[8])))]
                 pixels = self.renderer.render(self.data, camera)
             else:
                 x, y, z, yaw, pitch = fly
                 if not all(math.isfinite(t) and abs(t) <= 1000 for t in fly):
                     raise ValueError("Invalid camera pose")
-                i = self.model.camera(camera).id
-                pos, mat = self.data.cam_xpos[i], self.data.cam_xmat[i]
                 old = pos.copy(), mat.copy()
                 c, s = math.cos(yaw), math.sin(yaw)
                 a, b = math.cos(pitch), math.sin(pitch)
@@ -354,7 +384,7 @@ class World:
                 finally:
                     pos[:], mat[:] = old
             out = io.BytesIO()
-            Image.fromarray(pixels).save(out, "JPEG", quality=84, subsampling=2)
+            Image.fromarray(pixels).save(out, "JPEG", quality=77 if self.fast else 84, subsampling=2)
             result["image"] = base64.b64encode(out.getvalue()).decode()
         return result
 
@@ -400,11 +430,23 @@ def serve(request):
                         elif action in ("sim.pause", "sim.resume"):
                             world.manual = None
                             world.paused = action == "sim.pause"
+                        elif action == "sim.twist":
+                            drive = args.get("drive") if isinstance(args, dict) else None
+                            if (not isinstance(drive, list) or len(drive) != 2
+                                    or set(args) != {"drive"}
+                                    or any(type(v) not in (int, float) for v in drive)):
+                                raise ValueError("Expected drive=[linear, angular]")
+                            world.steer(drive)
+                        elif action == "sim.sense":
+                            if args != {}:
+                                raise ValueError("sim.sense takes no arguments")
                         elif action not in ("sim.start", "sim.status", "sim.frame"):
                             raise ValueError("unknown simulation action")
                         if action == "sim.frame" and "drive" in args:
                             world.steer(args["drive"])
                         reply = world.state(action == "sim.frame", args.get("camera", "auto"), args.get("fly"))
+                        if action == "sim.sense":
+                            reply["scan"] = world.scan()
                     except Exception as exc:
                         reply = dict(ok=False, error=str(exc))
                     try:
@@ -428,6 +470,8 @@ def rpc(action, args):
 
 
 def main(action, args):
+    if action in ("sim.sense", "sim.twist"):
+        raise ValueError("Internal simulation action")
     with (ROOT / "simulation.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == "sim.start" and rpc("sim.status", {}):
@@ -465,7 +509,7 @@ def main(action, args):
                     "-B",
                     str(Path(__file__).resolve()),
                     "--serve",
-                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset", "robot")}),
+                    json.dumps({k: args.get(k) for k in ("scene", "sceneSpec", "preset", "robot", "fast")}),
                 ],
                 stdin=subprocess.DEVNULL,
                 stdout=output,

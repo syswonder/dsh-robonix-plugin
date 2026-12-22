@@ -14,7 +14,7 @@ function snapshot(error = failure) {
     voice: current?.kind === 'voice' && current.socket.readyState === 1, target }
 }
 
-async function defaults() {
+async function defaults(updateTarget=true) {
   const res = await fetch('http://' + address + '/api/defaults',
     { redirect: 'error', signal: AbortSignal.timeout(3500) })
   if (!res.ok) throw Error('HTTP ' + res.status)
@@ -23,7 +23,7 @@ async function defaults() {
   if (typeof robotHost !== 'string' || !robotHost.trim() ||
       !Number.isInteger(atlasPort) || atlasPort < 1 || atlasPort > 65535)
     throw Error('Set ROBONIX_ROBOT_HOST and ROBONIX_ATLAS_PORT in robonix-client')
-  target = robotHost + ':' + atlasPort
+  if(updateTarget)target = robotHost + ':' + atlasPort
   return {robotHost, atlasPort, sessionId, userId, recordSeconds, micNodeId,
     micDeviceId, speakerNodeId, speakerDeviceId, ttsNodeId, liaisonEndpoint}
 }
@@ -74,6 +74,17 @@ function open(kind, payload) {
 
 export async function clientCall(action, args = {}) {
   try {
+    if (action === 'client.system') {
+      const {robotHost,atlasPort}=await defaults(false)
+      const host=robotHost.includes(':')&&!robotHost.startsWith('[')?'['+robotHost+']':robotHost
+      const res=await fetch('http://'+address+'/api/system?atlas='+encodeURIComponent(host+':'+atlasPort),
+        {redirect:'error',signal:AbortSignal.timeout(5000)})
+      if(!res.ok)throw Error('HTTP '+res.status)
+      const {atlasEndpoint,summary,providers,error}=await res.json()
+      if(!summary||!Array.isArray(providers))throw Error('Invalid Client response')
+      return {ok:!error,atlasEndpoint,summary,error,
+        providers:providers.slice(0,64).map(({id,state})=>({id,state}))}
+    }
     if (action === 'client.events') return snapshot()
     if (action === 'client.finish' || action === 'client.stop') {
       if (!snapshot().voice) throw Error('No open voice stream')
@@ -106,5 +117,5 @@ export async function clientCall(action, args = {}) {
       log(failure)
     } finally { pending = false }
     return snapshot()
-  } catch (err) { return snapshot(err.message) }
+  } catch (err) { return action==='client.system'?{ok:false,error:err.message}:snapshot(err.message) }
 }

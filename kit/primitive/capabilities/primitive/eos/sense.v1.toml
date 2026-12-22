@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/primitive/eos/sense"
+version = "1"
+kind = "primitive"
+idl = "eosbase/srv/Sense.srv"
+description = "Sense in the simulated building."
+
+[mode]
+type = "rpc"

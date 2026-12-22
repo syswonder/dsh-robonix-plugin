@@ -1,7 +1,45 @@
 const zh = {
+  "Previous build":"历史构建","Check workspace":"查看工作区","Write file":"写入文件","Build and test":"构建与测试","Run mission":"执行任务","Stop mission":"停止任务","Read file":"读取文件","List workspaces":"列出工作区","Create workspace":"创建工作区","Rise":"上升高度","Samples":"采样数","Same skill verified":"已验证同一技能",
+  "No deployment manifest in this project":"当前项目没有部署清单",
+  "No package found":"未发现功能包",
+  "Choose a package":"选择功能包",
+  "Choose a deployment":"选择部署清单",
+  "No connection · Open Settings":"未连接，请打开设置",
+  "No Atlas connection":"未连接到 Atlas",
+  "Open Client":"打开客户端",
+  "Check system":"检查系统",
+  "Client unavailable · Start Robonix Client locally":"客户端不可用，请先在本机启动 Robonix Client",
+  "active":"运行中","errors":"异常","Check Client":"检查客户端",
+  "Client system":"客户端系统",
+  "Performance": "流畅",
+  "Quality": "高清",
+  "Resolution": "分辨率",
+  "Focus view": "专注视图",
+  "Back": "返回",
+  "Center on robot": "对准机器人",
+  "Drag to look · Scroll to zoom · Shift to move faster": "拖动环视 · 滚轮推进 · Shift 加速",
+  "WASD move · Q/E down/up · F center · Esc return": "WASD 移动 · Q/E 升降 · F 对准机器人 · Esc 返回",
+  "Drive": "驾驶",
+  "Click the view to drive · WASD · Space to brake": "点击画面驾驶 · WASD 移动 · 空格刹车",
+  "View controls": "视角控制",
+  "Frame rate": "画面帧率",
+  "fps": "帧/秒",
+  "Advanced paths": "高级路径",
+  "primitive":"原语","service":"服务","skill":"技能",
   "Offline": "未连接",
   "Simulation": "仿真",
   "Manage": "管理",
+  "Development workspace": "开发工作区",
+  "New workspace": "新建工作区",
+  "Workspace name": "工作区名称",
+  "Use 3–32 lowercase letters, digits or underscores. Start with a letter.": "用小写字母开头，限 3–32 个小写字母、数字或下划线。",
+  "Run TIAGo": "运行 TIAGo",
+  "Run Go2": "运行 Go2",
+  "Passed": "通过",
+  "End (x, y, z)": "终点 (x, y, z)",
+  "Different skill hashes": "技能摘要不同",
+  "Workspace files": "工作区文件",
+  "View file": "查看文件",
   "Settings": "设置",
   "Remote workspace": "远程开发环境",
   "Project directory": "远端项目目录",
@@ -140,6 +178,10 @@ export function mount(root, call) {
   const chinese = /^zh/i.test(document.documentElement.lang)
   const t = key => chinese && Object.hasOwn(zh,key) ? zh[key] : key
   const paths = {
+    focus:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+    center:'M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+    fly:'M3 11l18-8-8 18-2-8z',
+    pin:'M19 10c0 5-7 12-7 12s-7-7-7-12a7 7 0 1 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     robot: 'M12 3v4M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM8 12v3m8-3v3M1 12v3m22-3v3',
     sim: 'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
     run: 'M2 12h5L10 4l4 16 3-8h5',
@@ -179,6 +221,12 @@ export function mount(root, call) {
     b.onclick = action
     return b
   }
+  function compact(b){
+    b.title=b.lastChild.textContent
+    b.setAttribute('aria-label',b.title)
+    b.classList.add('compact')
+    return b
+  }
   function card(parent,title,symbol) {
     const section = box(parent,'card')
     const head = box(section,'row head')
@@ -197,17 +245,19 @@ export function mount(root, call) {
   const alert = box(main,'notice')
   alert.setAttribute('role','alert')
   const pages = {}, tabs = {}
-  let active, alive = true, busy = true, timer, generation = 0, polling = false
+  let active, alive = true, busy = true, timer, generation = 0, pending = 0
   let state = {}, dragging, projection, connected = false
   function show(id) {
-    if(active==='sim')release()
+    if(active==='sim'){release();if(ui.classList.contains('focus'))focusView(false)}
+    if(id==='run'&&!connected){show('config');return}
     active = id
     for (const key of Object.keys(pages)) {
       pages[key].hidden = key !== id
       tabs[key].setAttribute('aria-pressed',String(key === id))
     }
     if (id === 'sim') { draw(); schedule(0) }
-    terminal.section.hidden=true; if (id === 'run' && connected && !busy) inventory()
+    terminal.section.hidden=true
+    if (id === 'run' && connected && !busy) { refreshDev(); inventory() }
   }
   for (const [id,label,symbol] of [['sim',t('Simulation')],['run',t('Manage')],['config',t('Settings')]]) {
     pages[id] = box(main,'page')
@@ -238,6 +288,11 @@ export function mount(root, call) {
   element(select,'option',null,t('Default · rbnx codegen')).value = ''
   element(select,'option',null,t('Package only · robonix-codegen')).value = 'package'
   span(scope,t('Read capabilities contracts and generate bindings in rbnx-build/package-proto.'),'caption')
+  const pathsGroup=element(settings.section,'details','create')
+  element(pathsGroup,'summary',null,t('Advanced paths'))
+  const pathsGrid=box(pathsGroup,'fields')
+  for(const key of ['robonix_home','package','manifest'])pathsGrid.append(inputs[key].parentElement)
+  pathsGrid.append(scope)
   const permission = element(settings.section,'label','permission row')
   const write = element(permission,'input')
   write.type = 'checkbox'
@@ -266,24 +321,44 @@ export function mount(root, call) {
   element(picker,'option',null,t('Street · TIAGo')).value='twilight'
   element(picker,'option',null,t('Street · Go2')).value='go2'
   picker.value='twilight'
+  const quality=element(controls,'select','quality')
+  quality.setAttribute('aria-label',t('Resolution'))
+  element(quality,'option',null,t('Performance')+' · 540p').value='fast'
+  element(quality,'option',null,t('Quality')+' · 720p').value='hd'
   const start = button(controls,t('Start'),()=>command('sim.start',picker.value==='go2'?{scene:'twilight',robot:'go2'}:{scene:picker.value}),'play','primary')
   const pause = button(controls,t('Pause'),simAction('pause'),'pause')
   const resume = button(controls,t('Resume'),simAction('resume'),'play','primary')
   const reset = button(controls,t('Reset'),simAction('reset'),'reset')
   const stop = button(controls,t('Stop'),simAction('stop'),'stop','danger')
-  button(controls,t('Refresh'),simAction('status'),'run')
+  const refresh=compact(button(controls,t('Refresh'),simAction('status'),'reset'))
+  controls.append(start)
+  for(const b of [reset,stop])compact(b)
   const poster=box(pages.sim,'poster')
   const cover=element(poster,'img')
   const posterLabel=element(poster,'strong')
   span(poster,t('Preview'),'preview')
   picker.onchange=()=>{
-    cover.src=previews[picker.value==='go2'?'twilight':picker.value]
+    cover.src=previews[picker.value]
     posterLabel.textContent={library:t('Library'),indoor:t('Indoor arena'),twilight:t('Two floors · TIAGo'),go2:t('Two floors · Go2')}[picker.value]
   }
   picker.onchange()
-  const views = box(pages.sim,'views')
+  const stage=box(pages.sim,'stage')
+  stage.append(poster)
+  const views = box(stage,'views')
+  stage.append(controls)
   const rgb = card(views,t('Camera'),'cam')
   const camera=element(controls,'select','camera')
+  camera.onchange=()=>{lastPose=null;wake()}
+  const fps=span(controls,'','rate')
+  fps.title=t('Frame rate')
+  const focus=compact(button(controls,t('Focus view'),()=>focusView(!ui.classList.contains('focus')),'focus'))
+  function focusView(on){
+    ui.classList.toggle('focus',on)
+    focus.setAttribute('aria-pressed',String(on))
+    focus.title=on?t('Back'):t('Focus view')
+    focus.setAttribute('aria-label',focus.title)
+    if(on)screen.focus({preventScroll:true})
+  }
   camera.setAttribute('aria-label',t('View'))
   for(const [label,val] of [[t('Auto'),'auto'],[t('Overview'),'observer'],[t('First person'),'head_camera']])element(camera,'option',null,label).value=val
   const engine=span(rgb.head,'','caption')
@@ -310,7 +385,20 @@ export function mount(root, call) {
   span(target,t('Click or drag on the map'),'caption')
   const expand=button(plan.head,t('Expand'),()=>{expand.lastChild.textContent=views.classList.toggle('big')?t('Shrink'):t('Expand')})
   const toolsRow=box(pages.sim,'row drive')
+  stage.append(toolsRow,metrics,target)
   const mode=element(toolsRow,'select')
+  mode.hidden=true
+  const modes=box(toolsRow,'row modes')
+  const picks={}
+  for(const [key,label,symbol] of [['nav',t('Drive'),'robot'],['fly',t('Fly camera'),'fly'],['place',t('Place robot'),'pin']])
+    picks[key]=button(modes,label,()=>{mode.value=key;mode.onchange()},symbol)
+  const center=compact(button(toolsRow,t('Center on robot'),recenter,'center'))
+  function recenter(){
+    const yaw=state.yaw||0
+    fly=[state.x-2.5*Math.cos(yaw),state.y-2.5*Math.sin(yaw),1.6+(state.z||0),yaw,-.32]
+    screen.focus({preventScroll:true})
+    wake()
+  }
   mode.setAttribute('aria-label',t('Interaction mode'))
   for(const [key,title] of [['nav',t('Navigate')],['fly',t('Fly camera')],['place',t('Place robot')]])
     element(mode,'option',null,title).value=key
@@ -318,13 +406,23 @@ export function mount(root, call) {
   const heading=element(toolsRow,'input')
   heading.type='number';heading.value='0';heading.title=t('Heading in degrees')
   heading.setAttribute('aria-label',heading.title)
+  toolsRow.append(help)
   const keys=new Set()
+  let motionUntil=0
+  function wake(){
+    motionUntil=performance.now()+220
+    schedule(0)
+  }
+  function resting(){
+    return state.paused&&(mode.value!=='fly'||(!keys.size&&performance.now()>motionUntil))
+  }
+  let priorMode='nav', lastPose, boost=false
   let fly, pointer, braking=false, previous=0
   screen.tabIndex=0
   screen.setAttribute('aria-label',t('Simulation viewport'))
   img.draggable=false
   function release(){
-    if(keys.size&&mode.value==='nav')braking=true
+    if(keys.size&&priorMode==='nav')braking=true;boost=false
     keys.clear();pointer=null
   }
   screen.onblur=release
@@ -332,13 +430,35 @@ export function mount(root, call) {
   document.addEventListener('visibilitychange',release)
   mode.onchange=()=>{
     release()
-    heading.hidden=mode.value!=='place'
-    help.textContent=mode.value==='fly'?t('Drag to look · WASD move · Q/E down/up'):mode.value==='place'?t('Click map to place · Heading °'):t('Map goal · Click view for WASD · Space brakes')
-    camera.disabled=mode.value==='fly'
-    if(mode.value==='fly')fly=[state.x-2.5,state.y,1.6+(state.z||0),0,-.32]
+    priorMode=mode.value
+    const free=mode.value==='fly',place=mode.value==='place'
+    for(const [k,b] of Object.entries(picks))b.setAttribute('aria-pressed',String(mode.value===k))
+    screen.classList.toggle('free',free)
+    plan.section.hidden=free
+    target.hidden=free||!state.running
+    heading.hidden=!place
+    center.hidden=!free
+    help.textContent=free?t('WASD move · Q/E down/up · F center · Esc return'):place?t('Click map to place · Heading °'):t('Click the view to drive · WASD · Space to brake')
+    screen.title=free?t('Drag to look · Scroll to zoom · Shift to move faster'):''
+    camera.hidden=!state.running||!state.preset||free
+    if(free){
+      if(lastPose)fly=lastPose.slice()
+      else recenter()
+    }
+    if(state.running&&!place)screen.focus({preventScroll:true})
+    views.classList.toggle('big',place)
+    expand.lastChild.textContent=place?t('Shrink'):t('Expand')
+    wake()
   }
-  mode.onchange()
+  screen.onwheel=e=>{
+    if(mode.value!=='fly'||busy)return
+    e.preventDefault()
+    const d=Math.max(-1,Math.min(1,-e.deltaY*.006)),v=d*Math.cos(fly[4])
+    fly[0]+=v*Math.cos(fly[3]);fly[1]+=v*Math.sin(fly[3]);fly[2]+=d*Math.sin(fly[4])
+    wake()
+  }
   screen.onpointerdown=e=>{
+    if(busy||e.button!==0)return
     screen.focus({preventScroll:true})
     if(mode.value==='fly'){
       screen.setPointerCapture(e.pointerId)
@@ -347,18 +467,32 @@ export function mount(root, call) {
   }
   screen.onpointermove=e=>{
     if(!pointer)return
-    fly[3]-=(e.clientX-pointer[0])*.006
+    wake()
+    fly[3]=(fly[3]-(e.clientX-pointer[0])*.006)%(2*Math.PI)
     fly[4]=Math.max(-1.53,Math.min(1.53,fly[4]-(e.clientY-pointer[1])*.006))
     pointer=[e.clientX,e.clientY]
   }
-  screen.onpointerup=screen.onpointercancel=()=>{pointer=null}
+  screen.onpointerup=screen.onpointercancel=screen.onlostpointercapture=()=>{pointer=null}
+  stage.onkeydown=e=>{
+    if(e.code!=='Escape')return
+    if(mode.value!=='nav')picks.nav.click()
+    else if(ui.classList.contains('focus'))focusView(false)
+    else return
+    e.stopPropagation()
+  }
   screen.onkeydown=e=>{
+    if(busy||e.metaKey||e.ctrlKey||e.altKey)return
+    boost=e.shiftKey
+    if(!e.repeat)wake()
+    if(mode.value==='fly'&&e.code==='KeyF'){recenter();e.preventDefault();return}
+    if(mode.value!=='fly'&&['KeyE','KeyQ'].includes(e.code))return
     if(e.ctrlKey||e.metaKey||e.altKey||!['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','Space'].includes(e.code))return
     e.preventDefault();e.stopPropagation()
-    if(e.code==='Space'){release();braking=true;return}
+    if(e.code==='Space'){release();if(mode.value==='nav')braking=true;return}
     if(mode.value!=='place'&&(!state.paused||mode.value==='fly'))keys.add(e.code)
   }
   screen.onkeyup=e=>{
+    boost=e.shiftKey
     if(keys.delete(e.code)&&mode.value==='nav'&&!keys.size)braking=true
   }
   function frameArgs(){
@@ -369,11 +503,11 @@ export function mount(root, call) {
     const forward=axis('W','S'),left=axis('A','D')
     if(braking){args.drive=[0,0];braking=false}
     if(mode.value==='fly'){
-      const c=Math.cos(fly[3]),s=Math.sin(fly[3]),v=2*dt
+      const c=Math.cos(fly[3]),s=Math.sin(fly[3]),v=(boost?6:2)*dt
       fly[0]+=v*(forward*c-left*s);fly[1]+=v*(forward*s+left*c)
       fly[2]+=v*axis('E','Q')
       args.fly=fly.slice()
-      args.camera='head_camera'
+      args.camera=state.preset?(camera.value==='auto'?(state.camera||'auto'):camera.value):'head_camera'
     }else if(mode.value==='nav'&&!state.paused&&(forward||left))args.drive=[forward*.36,left*.9]
     return args
   }
@@ -425,6 +559,9 @@ export function mount(root, call) {
   const chat=box(pages.sim,'chat')
   const ch=box(chat,'row')
   element(ch,'strong','grow','Robonix Client')
+  const full=element(ch,'a','clientLink',t('Open Client')+' ↗')
+  full.href='http://127.0.0.1:7860/'
+  full.target='_blank';full.rel='noopener noreferrer'
   const dest=span(ch,'','caption')
   const link=button(ch,t('Connect'),()=>robot('status'))
   const transcript=element(chat,'div','events')
@@ -461,12 +598,145 @@ export function mount(root, call) {
   }
   dest.textContent=t('Local · 7860')
   clientState()
+  const dev=card(pages.run,t('Development workspace'),'code')
+  dev.section.classList.add('dev')
+  button(dev.head,t('Refresh'),()=>refreshDev())
+  const workspace=element(dev.section,'select','pick')
+  workspace.setAttribute('aria-label',t('Development workspace'))
+  workspace.hidden=true
+  const newDev=element(dev.section,'details','create')
+  element(newDev,'summary',null,t('New workspace'))
+  const devForm=box(newDev,'row actions')
+  const devName=element(devForm,'input','grow')
+  devName.placeholder=t('Workspace name')
+  devName.setAttribute('aria-label',devName.placeholder)
+  devName.pattern='[a-z][a-z0-9_]{2,31}'
+  devName.required=true
+  devName.maxLength=32
+  devName.title=t('Use 3–32 lowercase letters, digits or underscores. Start with a letter.')
+  button(devForm,t('Create'),()=>{
+    if(devName.reportValidity())devAction('create',{name:devName.value})
+  },'plus','primary')
+  span(newDev,devName.title,'caption')
+  const devBody=box(dev.section,'devBody')
+  devBody.hidden=true
+  const devActions=box(devBody,'row actions')
+  button(devActions,t('Build'),()=>devAction('build'),'sim')
+  const robots=[['tiago','TIAGo'],['go2','Go2']]
+  for(const [robot,label] of robots)
+    button(devActions,t('Run '+label),()=>devAction('run',{robot}),'play')
+  const devStop=button(devBody,t('Stop'),()=>devAction('stop'),'stop','danger')
+  devStop.hidden=true
+  const evidence=box(devBody,'evidence')
+  const devFiles=element(devBody,'details','create')
+  element(devFiles,'summary',null,t('Workspace files'))
+  const fileRow=box(devFiles,'row actions')
+  const filePick=element(fileRow,'select','grow')
+  filePick.setAttribute('aria-label',t('Workspace files'))
+  button(fileRow,t('View file'),()=>devAction('read',{file:filePick.value}),'code')
+  const fileText=element(devFiles,'pre')
+  filePick.onchange=()=>{fileText.textContent=''}
+  const devStatus=element(dev.section,'div','caption')
+  devStatus.setAttribute('role','status')
+  let devVersion=0,devTimer,devPending=false
+  workspace.onchange=()=>refreshDev(workspace.value)
+  async function devAction(op,args={}){
+    if(busy||devPending||!alive||!connected)return
+    const name=args.name||workspace.value
+    if(!name)return
+    devPending=true
+    devVersion++
+    clearTimeout(devTimer)
+    devStatus.textContent=t('Running…')
+    const r=await command('dev.'+op,{name,...args})
+    devPending=false
+    if(!alive||!r)return
+    devStatus.textContent=''
+    if(op==='read'){
+      terminal.section.hidden=true
+      fileText.textContent=r.ok?r.content:''
+    }
+    if(r.ok&&op==='create'){devName.value='';newDev.open=false}
+    await refreshDev(r.ok?name:workspace.value,op==='create')
+    if(op==='run'&&r.ok&&devStop.hidden&&active==='run'&&alive){
+      clearTimeout(devTimer)
+      devTimer=setTimeout(()=>refreshDev(workspace.value,false),2000)
+    }
+  }
+  async function refreshDev(name=workspace.value,list=true){
+    if(!alive||!connected||devPending)return
+    const version=++devVersion
+    clearTimeout(devTimer)
+    const current=()=>alive&&connected&&version===devVersion
+    devStatus.textContent=''
+    if(list){
+      const r=await request('dev.list',{})
+      if(!current())return
+      if(!r.ok){devStatus.textContent=r.error||t('Failed');devBody.hidden=workspace.hidden=true;return}
+      workspace.replaceChildren()
+      for(const item of r.workspaces)element(workspace,'option',null,item)
+      workspace.hidden=!r.workspaces.length
+      if(r.workspaces.includes(name))workspace.value=name
+      name=workspace.value
+      if(!name)newDev.open=true
+    }
+    if(devBody.dataset.name!==name){
+      devBody.dataset.name=name
+      devBody.hidden=true
+      fileText.textContent=''
+      devFiles.open=false
+    }
+    if(!name)return
+    const r=await request('dev.inspect',{name})
+    if(!current())return
+    if(!r.ok){devStatus.textContent=r.error||t('Failed');devBody.hidden=true;return}
+    devBody.hidden=false
+    const previous=filePick.value
+    filePick.replaceChildren()
+    for(const file of r.files)element(filePick,'option',null,file)
+    if(r.files.includes(previous))filePick.value=previous
+    else fileText.textContent=''
+    devFiles.hidden=!r.files.length
+    evidence.replaceChildren()
+    let running=false
+    const hashes=new Set()
+    for(const [robot,label] of robots){
+      const run=r.runs?.[robot]
+      if(!run)continue
+      const col=box(evidence,'result')
+      const row=box(col,'row')
+      element(row,'strong','grow',label)
+      const activeRun=run.state==='running'
+      running ||= activeRun
+      const passed=run.current!==false&&run.passed===true&&(!run.state||run.state==='passed')
+      span(row,activeRun?t('Running'):run.current===false?t('Previous build'):passed?t('Passed'):t('Failed'),passed?'badge live':'badge')
+      if(run.error)span(col,String(run.error).slice(-260),'caption')
+      if(Number.isFinite(run.rise))span(col,t('Rise')+' '+run.rise.toFixed(3)+' m · '+t('Samples')+' '+run.samples,'caption')
+      const xyz=['x','y','z'].map(key=>(run.end||run.position)?.[key])
+      if(xyz.every(Number.isFinite)){
+        span(col,t('End (x, y, z)'),'caption')
+        element(col,'code',null,xyz.map(n=>n.toFixed(3)).join(', '))
+      }
+      if(run.skill_sha256){
+        hashes.add(run.skill_sha256)
+        element(col,'code','caption','SHA256 '+run.skill_sha256.slice(0,12)).title=run.skill_sha256
+      }
+    }
+    devStatus.textContent=hashes.size>1?t('Different skill hashes'):
+      hashes.size===1&&robots.every(([id])=>r.runs?.[id]?.current&&r.runs[id].passed)?t('Same skill verified'):''
+    devStop.hidden=!running
+    devActions.hidden=running
+    if(running&&active==='run')devTimer=setTimeout(()=>refreshDev(name,false),2500)
+  }
   const source=card(pages.run,t('Source'),'code')
   button(source.head,t('Refresh'),inventory)
   const rev=element(source.section,'div','path')
   const history=box(pages.sim,'history')
   element(history,'strong',null,t('Recent activity'))
   const feed=box(history)
+  icon(ch,'robot');ch.prepend(ch.lastChild)
+  icon(library.firstChild,'sim');library.firstChild.prepend(library.firstChild.lastChild)
+  icon(history.firstChild,'run');history.firstChild.prepend(history.firstChild.lastChild)
   let last='',pendingFeed=false
   async function sync(){
     if(!alive||pendingFeed||document.hidden)return
@@ -479,14 +749,15 @@ export function mount(root, call) {
       const key=JSON.stringify(items)
       if(last===key)return
       last=key;feed.replaceChildren()
+      if(active==='run'&&items.some(e=>e.agent&&['dev.create','dev.write','dev.patch','dev.build','dev.run','dev.stop'].includes(e.action)))refreshDev()
       if(library.open&&items.some(e=>e.action==='scene.save'))refreshScenes()
       for(const e of items){
         const row=box(feed,'entry')
         element(row,'time',null,new Date(e.time).toTimeString().slice(0,8))
         span(row,e.agent?'DSH':t('Manual'))
-        const label={'scene.save':t('Save scene'),'scene.read':t('Read scene'),'scene.list':t('List scenes'),'scene.delete':t('Delete scene'),'sim.place':t('Place robot'),'lesson.run':t('Run skill'),'lesson.create':t('Create skill'),'lesson.write':t('Write policy'),'project.test':t('Run tests'),'project.build':t('Build package'),'sim.start':t('Load scene'),'sim.status':t('Read simulation'),'project.list':t('Read project'),'sim.goal':t('Set goal'),'sim.reset':t('Reset scene'),'sim.pause':t('Pause simulation'),'sim.stop':t('Stop simulation'),'sim.resume':t('Resume simulation'),'runtime.status':t('Read deployment')}[e.action]||e.action
+        const label={'dev.create':t('Create workspace'),'dev.list':t('List workspaces'),'dev.read':t('Read file'),'dev.patch':t('Write file'),'dev.write':t('Write file'),'dev.build':t('Build and test'),'dev.run':t('Run mission'),'dev.stop':t('Stop mission'),'dev.inspect':t('Check workspace'),'client.system':t('Check Client'),'scene.save':t('Save scene'),'scene.read':t('Read scene'),'scene.list':t('List scenes'),'scene.delete':t('Delete scene'),'sim.place':t('Place robot'),'lesson.run':t('Run skill'),'lesson.create':t('Create skill'),'lesson.write':t('Write policy'),'project.test':t('Run tests'),'project.build':t('Build package'),'sim.start':t('Load scene'),'sim.status':t('Read simulation'),'project.list':t('Read project'),'sim.goal':t('Set goal'),'sim.reset':t('Reset scene'),'sim.pause':t('Pause simulation'),'sim.stop':t('Stop simulation'),'sim.resume':t('Resume simulation'),'runtime.status':t('Read deployment')}[e.action]||e.action
         element(row,'span',null,label).title=e.action
-        span(row,t(e.state))
+        span(row,t(e.state),e.state==='Done'?'done':e.state==='Failed'?'danger':'')
       }
       if(!busy&&active==='sim'&&items.some(e=>e.agent&&e.action.startsWith('sim.')&&e.state==='Done')){
         const s=await request('sim.status',{})
@@ -496,6 +767,22 @@ export function mount(root, call) {
   }
   const feedTimer=setInterval(sync,1250)
   history.hidden=true
+  const system=card(pages.run,t('Client system'),'robot')
+  const check=button(system.head,t('Check system'),async()=>{
+    check.disabled=true
+    const res=await request('client.system',{})
+    check.disabled=false
+    summary.replaceChildren()
+    if(!res.summary){summary.textContent=t('Client unavailable · Start Robonix Client locally');summary.title=res.error||'';return}
+    span(summary,res.atlasEndpoint+' · '+res.summary.active+'/'+res.summary.providers+' '+t('active')+' · '+res.summary.errors+' '+t('errors'))
+    if(res.error){summary.textContent=res.atlasEndpoint+' · '+t('No Atlas connection');summary.title=res.error}
+    for(const provider of res.providers){
+      const row=box(summary,'row provider')
+      span(row,provider.id,'grow')
+      span(row,provider.state)
+    }
+  })
+  const summary=box(system.section,'system')
   const runtime = card(pages.run,t('Deployment'),'run')
   const runtimeBadge = span(runtime.head,t('Unknown'),'badge')
   const manifests=element(runtime.section,'select','pick')
@@ -506,6 +793,12 @@ export function mount(root, call) {
   const project = card(pages.run,t('Package'),'code')
   const packages=element(project.section,'select','pick')
   packages.setAttribute('aria-label',t('Package'))
+  const noDeploy=span(runtime.section,t('No deployment manifest in this project'),'caption')
+  const noPackage=span(project.section,t('No package found'),'caption')
+  function selected(){
+    runtimeControls.hidden=runtimeBadge.hidden=!manifests.value
+    tools.hidden=more.hidden=!packages.value
+  }
   async function inventory(){
     const r=await command('project.list')
     if(!r?.ok)return
@@ -513,13 +806,26 @@ export function mount(root, call) {
     rev.textContent=[saved.project,r.branch,r.revision,r.dirty?t('Uncommitted changes'):''].filter(Boolean).join('  ·  ')
     for(const [el,k,list] of [[packages,'package',r.packages],[manifests,'manifest',r.manifests]]){
       el.replaceChildren()
-      for(const val of new Set([saved[k]||'',...list])) element(el,'option',null,val||t('Select')).value=val
+      const valid=list.includes(saved[k])
+      el.hidden=!list.length
+      if(!valid)element(el,'option',null,k==='manifest'?t('Choose a deployment'):t('Choose a package')).value=''
+      for(const val of list)element(el,'option',null,val).value=val
+      el.value=valid?saved[k]:''
+      if(!valid)el.options[0].disabled=true
       el.onchange=async()=>{
         const result=await command('config.save',{...saved,[k]:el.value})
         if(result?.ok){saved=result.config;inputs[k].value=saved[k];await command('connect');terminal.section.hidden=true}
         else el.value=saved[k]||''
+        selected()
+        if(result?.ok&&manifests.value)await deploymentStatus()
       }
     }
+    noDeploy.hidden=!!r.manifests.length
+    noPackage.hidden=!!r.packages.length
+    selected()
+    if(manifests.value)await deploymentStatus()
+  }
+  async function deploymentStatus(){
     const rstatus=await command('runtime.status');if(rstatus?.ok)terminal.section.hidden=true
   }
   const tools = box(project.section,'row actions')
@@ -533,7 +839,7 @@ export function mount(root, call) {
   const form = box(create.section,'row actions')
   const kind = element(form,'select')
   kind.setAttribute('aria-label',t('Component type'))
-  for (const type of ['primitive','service','skill']) element(kind,'option',null,type)
+  for (const type of ['primitive','service','skill']) element(kind,'option',null,t(type)).value=type
   const name = element(form,'input','grow')
   name.placeholder = t('Component name')
   name.setAttribute('aria-label',t('Component name'))
@@ -541,6 +847,9 @@ export function mount(root, call) {
     if (!name.value.trim()) { name.focus(); return }
     command('project.new',{name:name.value.trim(),kind:kind.value})
   },'plus','primary')
+  pages.run.append(project.section,create.section,runtime.section,system.section)
+  selected()
+  noDeploy.hidden=noPackage.hidden=true
   const terminal = card(main,t('Output'),'log')
   const actionLabel = span(terminal.head,'','caption')
   const output = element(terminal.section,'pre')
@@ -605,7 +914,7 @@ export function mount(root, call) {
     draw()
   }
   canvas.onpointerdown = event=>{
-    if (!projection || busy || event.button !== 0 || !event.isPrimary) return
+    if (mode.value==='fly'|| !projection || busy || event.button !== 0 || !event.isPrimary) return
     canvas.setPointerCapture(event.pointerId)
     move(event)
   }
@@ -616,14 +925,23 @@ export function mount(root, call) {
     const [x,y] = dragging
     dragging = null
     if(mode.value==='place')command('sim.place',{x,y,yaw:Number(heading.value)*Math.PI/180})
-    else command('sim.goal',{x,y})
+    else if(mode.value==='nav')command('sim.goal',{x,y})
   }
   const resize = new ResizeObserver(draw)
   resize.observe(canvas)
   function render(s) {
     state = s
     const running = !!s.running; engine.textContent=s.renderer==='filament'?'Filament · '+s.device.replace('NVIDIA GeForce ',''):''; views.hidden=metrics.hidden=target.hidden=!running
-    toolsRow.hidden=!running
+    target.hidden=!running||mode.value==='fly'
+    if(s.viewPose&&mode.value!=='fly')lastPose=s.viewPose
+    if(!running){
+      if(ui.classList.contains('focus'))focusView(false)
+      lastPose=null
+      fps.textContent=''
+    }
+    focus.hidden=fps.hidden=toolsRow.hidden=!running
+    quality.hidden=running
+    refresh.hidden=running
     camera.hidden=!running||!s.preset||mode.value==='fly'
     if(!running||s.paused&&mode.value==='nav')release()
     poster.hidden=running
@@ -649,7 +967,18 @@ export function mount(root, call) {
     const data = [fmt(s.x,' m'),fmt(s.y,' m'),fmt(s.yaw*180/Math.PI,'°',1),fmt(s.time,' s',1)]
     values.forEach((el,i)=>el.textContent = running ? data[i] : '—')
     goal.textContent = running && s.goal ? t('Goal  ')+s.goal.map(n=>fmt(n,' m')).join('  /  ') : t('No goal')
-    draw()
+    if(performance.now()-lastMap>66||!s.image){draw();lastMap=performance.now()}
+  }
+  let lastMap=0, sampledAt=0, frames=0, seq=0, presented=0, cooldown=0
+  img.onload=()=>{
+    const now=performance.now()
+    if(resting())return
+    if(!sampledAt||now-sampledAt>2500){sampledAt=now;frames=0;return}
+    frames++
+    if(now-sampledAt>=1000){
+      fps.textContent=Math.round(1000*frames/(now-sampledAt))+' '+t('fps')
+      sampledAt=now;frames=0
+    }
   }
   async function request(id,args) {
     try {
@@ -660,24 +989,31 @@ export function mount(root, call) {
   function schedule(delay) {
     clearTimeout(timer)
     if (!alive || active !== 'sim' || !state.running || busy) return
-    timer = setTimeout(async ()=>{
-      if (polling || document.hidden) return schedule(400)
-      polling = true
-      const current = generation
-      const res = await request('sim.frame',frameArgs())
-      polling = false
-      if (!alive || current !== generation) return
-      if (res.ok) {
-        frameNotice.textContent = res.warning || ''
-        render(res)
-      } else {
-        frameNotice.textContent = res.error || t('Frame request failed')
-        placeholder.hidden = false
-        img.hidden = true
-        hint.textContent = t('Stream interrupted')
-      }
-      schedule(res.ok ? (state.paused?700:0) : 2500)
-    },delay)
+    timer=setTimeout(pump,Math.max(delay,cooldown-performance.now()))
+  }
+  async function pump(){
+    if(!alive||busy||active!=='sim'||!state.running)return
+    if(document.hidden)return schedule(350)
+    const idle=resting()
+    if(idle){fps.textContent='';sampledAt=0}
+    if(pending>=(idle?1:2))return
+    const current=generation, ticket=++seq
+    pending++
+    const next=request('sim.frame',frameArgs())
+    if(!idle&&pending<2)schedule(12)
+    const res=await next
+    pending--
+    if(!alive)return
+    if(current!==generation||ticket<=presented){schedule(0);return}
+    presented=ticket
+    if(res.ok){
+      frameNotice.textContent=res.warning||''
+      render(res)
+    }else{
+      frameNotice.textContent=res.error||t('Frame request failed')
+      cooldown=performance.now()+1250
+    }
+    schedule(resting()?500:0)
   }
   function lock(value) {
     busy = value
@@ -686,6 +1022,13 @@ export function mount(root, call) {
   async function command(id,args={}) {
     if (busy || !alive) return
     generation++
+    if(id==='sim.start'){
+      args.fast=quality.value==='fast'
+      camera.value='auto'
+    }
+    if(['sim.start','sim.reset','sim.stop','sim.place','sim.goal'].includes(id)){
+      release();braking=false;lastPose=null
+    }
     clearTimeout(timer)
     lock(true)
     alert.textContent = ''
@@ -699,6 +1042,11 @@ export function mount(root, call) {
     if (!res.ok) alert.textContent = res.error || t('Failed')
     output.textContent = res.output || res.error || (res.ok?t('Done'):t('Failed'))
     if ((id === 'config.save' && res.ok) || id === 'connect') {
+      devVersion++
+      clearTimeout(devTimer)
+      workspace.replaceChildren()
+      workspace.hidden=devBody.hidden=true
+      fileText.textContent=devStatus.textContent=''
       connected = id === 'connect' && res.ok
       host.lastChild.textContent = connected ? 'SSH' : t('Offline')
       host.classList.toggle('live',connected)
@@ -722,9 +1070,11 @@ export function mount(root, call) {
     }
     lock(false);clientState()
     if(id==='connect'||id.startsWith('sim.'))terminal.section.hidden=true
+    if(id==='sim.start'&&res.ok)screen.focus({preventScroll:true})
     schedule(0)
     return res
   }
+  mode.onchange()
   render({})
   show('sim')
   lock(true)
@@ -748,7 +1098,7 @@ export function mount(root, call) {
     document.removeEventListener('visibilitychange',release)
     alive = false
     clearTimeout(timer)
-    clearInterval(feedTimer);clearTimeout(captureTimer);resize.disconnect()
+    clearTimeout(devTimer);clearInterval(feedTimer);clearTimeout(captureTimer);resize.disconnect()
     ui.remove()
   }
 }

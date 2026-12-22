@@ -1,0 +1,27 @@
+manifestVersion: 1
+package:
+  name: robonix.service.eos_navigation
+  version: 0.1.0
+  description: Map scans by floor and guide a mobile base to local waypoints.
+  tags: [service, simulation]
+  maintainers: [Syswonder]
+  license: MulanPSL-2.0
+build: bash ../build.sh
+start: bash start.sh
+capabilities:
+  - name: robonix/lifecycle/driver
+    transport: grpc
+  - name: robonix/service/navigation/navigate
+    transport: grpc
+  - name: robonix/service/navigation/navigate/status
+    transport: grpc
+  - name: robonix/service/navigation/navigate/cancel
+    transport: grpc
+  - name: robonix/service/map/get_pose
+    transport: grpc
+  - name: robonix/service/eos/map
+    transport: grpc
+  - name: robonix/service/eos/elevator
+    transport: grpc
+depends:
+  - name: robonix.primitive.eos

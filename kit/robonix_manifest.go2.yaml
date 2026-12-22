@@ -1,0 +1,27 @@
+manifestVersion: 1
+name: eos-dispatch
+system:
+  atlas:
+    listen: 127.0.0.1:59743
+  soma:
+    robot_yaml: ./soma.go2.yaml
+  chronos: {}
+  executor:
+    listen: 127.0.0.1:59744
+  pilot:
+    listen: 127.0.0.1:59751
+    vlm:
+      upstream: http://127.0.0.1:9/v1
+      api_key: offline-placeholder
+      model: none
+  liaison:
+    listen: 127.0.0.1:59761
+primitive:
+  - name: eos
+    path: ./primitive
+service:
+  - name: eos_navigation
+    path: ./navigation
+skill:
+  - name: dispatch_skill
+    path: ./skill

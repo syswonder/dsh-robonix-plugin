@@ -17,12 +17,13 @@
   "files": [
     "src",
     "remote/*.py",
+    "kit",
     "client.js",
     "cordis.patch.yml",
     "assets/icon.svg",
     "assets/fonts/OFL.txt",
     "examples",
-    "docs",
+    "docs/*.md",
     "assets/wordmark.svg",
     "knowledge"
   ],

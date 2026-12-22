@@ -22,7 +22,8 @@ test('agent and built-in skill register',()=>{
  const tools={}
  apply({inject:(keys,cb)=>{if(keys.includes('skills'))cb({skills:{register:v=>{skill=v}}})},tools:{register:t=>{tools[t.name]=t}}})
  assert.equal(skill.name,'robonix-dev')
- assert.equal(Object.keys(tools).length,6)
+ assert.equal(Object.keys(tools).length,9)
+ assert.deepEqual(tools.robonix_client.parameters.properties.action.enum,['client.system'])
  assert.ok(tools.robonix_lesson.parameters.properties.action.enum.includes('lesson.run'))
 })
 test('project inventory survives bootstrap and data stays out of shell code',()=>{
@@ -53,4 +54,20 @@ test('scene library and pose controls',()=>{
   assert.throws(()=>request(cfg,'sim.place',{x:1,y:Infinity}))
   assert.throws(()=>request(cfg,'sim.place',{x:1,y:0},true))
  }finally{rmSync(dir,{recursive:true})}
+})
+
+test('Client system uses configured Atlas, omits chat and never dispatches tasks',async t=>{
+ const {clientCall}=await import('../src/client-link.js')
+ const seen=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+   seen.push(url)
+   if(url.endsWith('/defaults'))return Response.json({robotHost:'robot.local',atlasPort:50055})
+   return Response.json({atlasEndpoint:'robot.local:50055',summary:{active:1},providers:[{id:'nav',state:'ACTIVE',details:'private'}]})
+ })
+ const result=await clientCall('client.system')
+ assert.deepEqual(seen,['http://127.0.0.1:7860/api/defaults','http://127.0.0.1:7860/api/system?atlas=robot.local%3A50055'])
+ assert.deepEqual(result.providers,[{id:'nav',state:'ACTIVE'}])
+ assert.equal(result.output,undefined)
+ globalThis.fetch=async()=>{throw Error('offline')}
+ assert.deepEqual(await clientCall('client.system'),{ok:false,error:'offline'})
 })

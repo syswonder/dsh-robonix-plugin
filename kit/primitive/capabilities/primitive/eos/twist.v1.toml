@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/primitive/eos/twist"
+version = "1"
+kind = "primitive"
+idl = "eosbase/srv/Twist.srv"
+description = "Twist in the simulated building."
+
+[mode]
+type = "rpc"

@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/service/eos/elevator"
+version = "1"
+kind = "service"
+idl = "eosnav/srv/Elevator.srv"
+description = "Elevator in the simulated building."
+
+[mode]
+type = "rpc"

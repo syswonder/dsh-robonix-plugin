@@ -1,0 +1,2 @@
+string outcome
+string details

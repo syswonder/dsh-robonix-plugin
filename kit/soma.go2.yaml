@@ -1,0 +1,42 @@
+urdf:
+  path: ./go2.urdf
+  root_link: base_link
+  model_name: go2
+
+robot:
+  id: eow_go2
+  display_name: "Go2 in EmbodiedOSWorld"
+  family: quadruped
+  root_part: base
+  dimensions: { length_m: 0.7, width_m: 0.31, height_m: 0.4 }
+  footprint:
+    base_frame: base_link
+    points: [[0.36, -0.2], [0.36, 0.2], [-0.36, 0.2], [-0.36, -0.2]]
+  mass_kg: 15.0
+  passable_door_width_m: 0.6
+  exports:
+    - provider_id: eos_navigation
+      capabilities:
+        - { path: robonix/service/navigation/navigate, description: "Navigate to a waypoint." }
+        - { path: robonix/service/navigation/navigate/status, description: "Read navigation progress." }
+        - { path: robonix/service/navigation/navigate/cancel, description: "Cancel navigation." }
+        - { path: robonix/service/map/get_pose, description: "Locate the robot." }
+        - { path: robonix/service/eos/map, description: "Read a floor map." }
+        - { path: robonix/service/eos/elevator, description: "Use the elevator." }
+  components:
+    - id: base
+      type: mobile_base
+      urdf_link: base_link
+      exports:
+        - provider_id: eos
+          capabilities:
+            - { path: robonix/primitive/eos/sense, description: "Read the simulated base state and scan." }
+            - { path: robonix/primitive/eos/twist, description: "Command base velocity." }
+            - { path: robonix/primitive/eos/lift, description: "Operate the simulated lift." }
+
+description:
+  summary: "Simulated Unitree Go2 quadruped in EmbodiedOSWorld."
+  can_do:
+    - "Map floors and guide visitors between them using the elevator."
+  cannot_do:
+    - "Manipulate objects in this deployment."

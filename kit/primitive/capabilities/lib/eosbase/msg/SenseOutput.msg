@@ -1,0 +1,10 @@
+float64 x
+float64 y
+float64 z
+float64 yaw
+float64[] scan
+bool has_lift
+int32 floor
+bool moving
+string door
+string robot

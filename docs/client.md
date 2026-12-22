@@ -10,3 +10,5 @@ Check **Status** first. It reads `/api/defaults` and shows the configured Atlas 
 - `client.events` reads the last 12,000 characters of in-memory output. Poll while active. A successful dispatch indicates local acceptance only. Check subsequent events for results or errors.
 
 One generated conversation ID and one active interaction are shared by owner tabs within a DSH server process. Restarting DSH clears the transcript and session ID. No automatic retries are issued.
+
+Under **Manage**, **Client system** reads the official Client's `GET /api/system`. The agent can request the same read-only snapshot via `robonix_client` with `client.system`. The plugin reads the launch target from `GET /api/defaults` and passes it to the system query. Compare its endpoint with your intended deployment. The response includes counts and up to 64 provider IDs and states. The agent cannot access the voice stream or task transcript.

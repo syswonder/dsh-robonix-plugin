@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/skill/dispatch/guide"
+version = "1"
+kind = "skill"
+idl = "starroute/srv/Guide.srv"
+description = "Run a mission defined by JSON input."
+
+[mode]
+type = "rpc"

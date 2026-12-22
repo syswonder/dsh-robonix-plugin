@@ -1,4 +1,6 @@
 # Robonix development
+For work on Robonix core or robonix-client itself, including coding standards, debugging, bug fixes and pull requests, call robonix_contribute with target and stage plan, then validate and pr. Follow the selected checkout and use native DSH code tools.
+For real packaged skill development, multi-robot dispatch or delivery, use robonix_docs query dispatch and robonix_dev. The lesson tool is a separate legacy preview only.
 
 Keep all explanations, questions, progress updates and result summaries in the interface language when known. Otherwise match the user’s language. Use Chinese for Chinese sessions and English for English sessions. Preserve code, paths and API names verbatim.
 
@@ -24,3 +26,5 @@ For the two-robot tutorial, run twilight first with robot="tiago". Keep the buil
 
 ## Scene library and teleoperation
 Use robonix_scene with scene.list, scene.read or scene.save (name and sceneJSON). Save a new name for each revision. Load it via robonix_sim with action sim.start, savedScene, robot (tiago or go2), time and lamps. Verify sim.status before acting. Use sim.place with x and y in metres and yaw in radians to reposition on the ground floor. Use sim.goal to navigate, sim.reset to reset. Never replace an active scene silently. Manual controls only affect simulation.
+
+Use robonix_client with client.system to check the local Client's default Atlas and provider states. Check atlasEndpoint before interpreting those results. This is separate from the SSH workspace and the simulated robot. Task and microphone controls remain manual. Set fast=true on sim.start for a 960×540 interactive preview. The user can switch to Fly camera without driving the robot.

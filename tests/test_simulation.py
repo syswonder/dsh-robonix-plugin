@@ -83,7 +83,7 @@ class SimulationTest(unittest.TestCase):
     def test_controls(self):
         self.assertFalse(call("status")["running"])
         scene = json.loads((SCRIPT.parents[1]/"examples/twilight/scene.json").read_text())
-        start = call("start", scene="custom", sceneSpec=scene, robot="go2", simPython=str(PYTHON))
+        start = call("start", scene="custom", sceneSpec=scene, fast=True, robot="go2", simPython=str(PYTHON))
         self.assertTrue(start["ok"],start)
         self.addCleanup(call, "stop")
         self.assertEqual(start["robot"],"go2")
@@ -92,6 +92,8 @@ class SimulationTest(unittest.TestCase):
         self.assertTrue(call("pause")["ok"])
         self.assertTrue(call("place",x=.5,y=0,yaw=.1)["ok"])
         first = call("frame")
+        self.assertEqual((first["width"], first["height"]), (960, 540))
+        self.assertEqual(len(first["viewPose"]), 5)
         fly = call("frame",fly=[-2,-1,1,.4,0])
         self.assertNotEqual(first["image"],fly["image"])
         self.assertAlmostEqual(fly["x"],.5,places=2)

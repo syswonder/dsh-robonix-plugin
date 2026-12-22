@@ -1,0 +1,20 @@
+manifestVersion: 1
+package:
+  name: robonix.primitive.eos
+  version: 0.1.0
+  description: Read the simulation and control its base and elevator.
+  tags: [primitive, simulation]
+  maintainers: [Syswonder]
+  license: MulanPSL-2.0
+build: bash ../build.sh
+start: bash start.sh
+capabilities:
+  - name: robonix/lifecycle/driver
+    transport: grpc
+  - name: robonix/primitive/eos/sense
+    transport: grpc
+  - name: robonix/primitive/eos/twist
+    transport: grpc
+  - name: robonix/primitive/eos/lift
+    transport: grpc
+depends: []

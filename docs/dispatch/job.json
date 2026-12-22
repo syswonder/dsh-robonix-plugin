@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "campus-supply-run-1",
+  "capacity": 7,
+  "upper_floor": 2,
+  "waypoints": {
+    "pickup": {"x": 3.2, "y": 0.0},
+    "ground": {"floor": 1, "x": 4.6, "y": 0.0},
+    "upstairs": {"floor": 2, "x": 4.6, "y": 0.0},
+    "cabin": {
+      "ground": {"floor": 1, "x": 6.6, "y": 0.0},
+      "upstairs": {"floor": 2, "x": 6.6, "y": 0.0}
+    }
+  },
+  "stops": [
+    {"id": "hall", "point": {"x": 4.0, "y": 0.0}},
+    {"id": "club", "point": {"x": 3.5, "y": 0.0}}
+  ],
+  "orders": [
+    {"id": "hall-banners", "stop": "hall", "weight": 3, "priority": 2},
+    {"id": "club-pins", "stop": "club", "weight": 2, "priority": 5},
+    {"id": "hall-chalk", "stop": "hall", "weight": 1, "priority": 1},
+    {"id": "club-ribbons", "stop": "club", "weight": 3, "priority": 8},
+    {"id": "hall-lanterns", "stop": "hall", "weight": 2, "priority": 5},
+    {"id": "club-backdrop", "stop": "club", "weight": 5, "priority": 7}
+  ]
+}

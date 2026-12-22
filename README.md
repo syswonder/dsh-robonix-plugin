@@ -1,102 +1,67 @@
-![Robonix for DeepSeek Harness — from a task description to a running skill](assets/teaser.png)
+# dsh-robonix-plugin
 
-<p align="center"><a href="#quick-start">Quick Start</a> · <a href="https://github.com/syswonder/dsh-robonix-plugin/releases">Downloads</a> · <a href="README.zh.md">Chinese guide</a></p>
+A DeepSeek Harness plugin for developing [Robonix](https://github.com/syswonder/robonix) projects. Ask DSH to inspect a contract, create a package or diagnose a failed deployment. Keep the simulator, manual controls and logs open beside the conversation.
 
-## Robonix for DeepSeek Harness
+[Quick Start](#quick-start) · [Host setup](docs/quickstart.md) · [Roadmap](#roadmap) · [Chinese guide](README.zh.md)
 
-Describe a behavior in chat. DeepSeek Harness can look up [Robonix](https://github.com/syswonder/robonix) contracts, create a package on your Linux host, run its tests and show the simulator beside the conversation. Your Mac needs no Rust build tree.
+![DeepSeek Harness and the Robonix development panel](assets/teaser.png)
 
-- **Develop in chat.** The bundled guide covers primitives, services, skills and their interfaces. Ask the agent to inspect a workspace before it changes anything.
-- **Control the same workspace manually.** Pick a package or deployment, build it, start or stop it, and inspect its logs without leaving the conversation.
-- **Test in a scene.** Load a street, a library or a custom scene. Adjust the lighting, switch cameras or click a destination on the map. MuJoCo runs the physics and Filament renders on the remote GPU.
-- **Talk to a deployment.** Connect [Robonix Client](docs/client.md) for text and voice tasks. This connection is separate from the simulation preview.
+## What you can do today
 
-## One package on two robots
-
-In a single Mac conversation, TIAGo rode the lift to the upstairs lounge. We then switched to Go2 and ran the same package. The manifest, source, interface definitions and build artifacts had identical checksums before and after both trips.
-
-| TIAGo · wheels | Go2 · legs |
-| --- | --- |
-| ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 with the comparison table in the same conversation](assets/go2-desktop.png) |
-
-The Mac screenshots pair the original conversation with each simulator reopened at the start. See the [recorded results](docs/reuse.txt) for both action sequences and final heights.
-
-## How the agent uses Robonix
-
-In **Stargazer**, TIAGo has to get from a plaza to an upstairs lounge. The agent writes a lift policy. The policy must wait when the lift is moving, even if the door sensor says it is open.
-
-| Step | What happens on the host |
-| --- | --- |
-| Discover | `robonix_docs` reads the bundled guide. `robonix_project` lists packages and deployment manifests. |
-| Implement | `robonix_lesson` creates a skill package with the CLI and supplies the [contract](examples/stargazer/capabilities/skill/stargazer/next_action.v1.toml), provider and tests. The agent writes the missing Python function. |
-| Verify | `robonix_project` validates the [package manifest](examples/stargazer/package_manifest.yaml), builds the bindings and runs four tests. |
-| Run | `robonix_sim` starts the [scene](examples/twilight/scene.json). The lesson launches a private Atlas, discovers the provider, initializes and activates it, then calls its MCP tool with live lift readings. |
-| Observe | The [simulation adapter](examples/stargazer/scripts/run_preview.py) applies each returned action to the simulator using [scene waypoints](examples/stargazer/scripts/waypoints.json). The panel shows camera, pose and recent operations. |
-
-The skill decides **what action to take**. The adapter handles movement and lift commands. For robot deployments, `robonix_runtime` manages an existing deployment manifest. The [ROS 2 library example](docs/bridge.md) covers the separate connection to Robonix primitives and services.
+| Work on | What DSH can do | What you can check |
+| --- | --- | --- |
+| Primitives | Scaffold a device interface and generate bindings | Inspect [sensor and motion contracts](kit/primitive/capabilities) |
+| Services | Create, build and test a package against a contract | Compare [navigation and map providers](kit/navigation/provider.py) with the requested interface |
+| Skills | Write an MCP provider, job and tests in an isolated project directory | Run one build on two simulated robots and compare results |
+| Deployments | Inspect Git state, packages, manifests and logs, start or stop a managed process | Inspect the selected host and [deployment](docs/runtime.md) before making changes |
+| Client and simulation | Inspect the [Client](docs/client.md) system and manage saved scenes | Use voice or text through the Client, fly the camera or drive manually in the preview |
 
 ## Quick Start
 
-### 1. Install on macOS
+Use the **main branch** for the development tools. The published archive contains the earlier preview workflow. [Install from source and connect your Linux host](docs/quickstart.md). Open **Robonix → Manage** beside a new conversation and enable **Allow agent writes** for a trusted host.
 
-Download `dsh-robonix-plugin-0.1.1.tgz` from [Releases](https://github.com/syswonder/dsh-robonix-plugin/releases). Keep the archive in a permanent folder. In that folder, run the bundled CLI for DeepSeek Harness Desktop 0.3.0-rc.4.
+Ask DSH to build a one-way guide.
 
-```sh
-DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-robonix-plugin-0.1.1.tgz"
-```
+> Read the dispatch guide with robonix_docs. Use robonix_dev to create first_guide. Write a Python skill that takes a visitor from the street to the upstairs lounge. Test that it never boards a moving lift. Build it, run TIAGo and report the measured final position and Executor plan ID.
 
-Restart the app and select **Robonix** in the left sidebar. The simulator opens beside your conversation.
+Inspect the generated code under **Workspace files**. Run **Go2** on the same build to check reuse. Turn off agent writes when finished. Only the desktop conversation needs a model. The test deployment uses a local offline configuration.
 
-### 2. Connect a development host
+## What DSH builds
 
-On Linux, prepare [Robonix and its CLI](docs/runtime.md) and the [GPU simulation environment](docs/simulation.md). Install the [Atlas and MCP dependencies](docs/atlas.md). Check that `rbnx version` works and create an empty project directory with `mkdir -p ~/Code/stargazer-demo`.
+| In the conversation | On the Linux host |
+| --- | --- |
+| Read the [contract guide](knowledge/dispatch.md) | Discover the navigation, pose and lift APIs and the scene coordinates. |
+| Create a workspace | Install a [two-floor scene](kit/scene.json), two Soma descriptions and a skill interface. No solution code is supplied. |
+| Write and test | DSH writes the provider, order policy, job and tests. The plugin generates bindings, builds three Robonix packages and runs Python tests. |
+| Run and compare | Boot [TIAGo](kit/robonix_manifest.yaml) or [Go2](kit/robonix_manifest.go2.yaml). Compare the skill digest, Executor result and independently sampled movement. |
 
-In the third tab of the Robonix panel, enter your SSH alias, remote project directory, CLI path, Robonix home and simulation Python interpreter. Use key authentication and a verified host key. Save the connection. Enable agent writes only for a trusted workspace. Build scripts run as your SSH user.
+The Executor calls the skill over MCP. The skill discovers [navigation and lift services](kit/navigation/provider.py) through Atlas. Services drive [sensor, velocity and elevator primitives](kit/primitive/provider.py) over gRPC. The lightweight controller follows clear waypoints and maps scans using simulator poses. It does not implement SLAM or global replanning. [ROS 2 integration](docs/bridge.md) is separate.
 
-### 3. Build Stargazer from scratch
+## Campus supply run
 
-Open a new conversation and send this prompt.
+Six orders compete for seven units of carrying capacity. The robot must choose a load, visit two rooms upstairs and return to pickup. In a fresh workspace on a prepared Linux host, DSH wrote the [packing policy](docs/dispatch/skill/policy.py), [MCP provider](docs/dispatch/skill/provider.py), [job](docs/dispatch/job.json) and [22 tests](docs/dispatch/skill/test_skill.py) from a macOS desktop conversation with code review and feedback.
 
-> Use only the Robonix plugin. Read the scene tutorial with robonix_docs. Create the Stargazer scaffold with robonix_lesson and write the missing decision function. Have TIAGo enter the club from the street and take the lift to the second-floor lounge. Validate, build and test skills/stargazer with robonix_project. Start twilight at 18:26 with the lights on, run lesson.run and report the actions and final height.
+TIAGo initially stopped near a planter. We moved the second stop from x = 3.0 m to 3.5 m and kept obstacle checks enabled. DSH rebuilt once and ran both manifests with the same skill. Both runs selected three orders with total priority 18, deferred three and returned to pickup. Handoffs remain pending. The simulation checks arrival without sensing loading or receipt.
 
-The scaffold supplies the interface, provider, tests and route driver. The agent writes `next_action(stage, floor, moving, door)` in `skills/stargazer/stargazer/logic.py`. The function decides when to call, enter and leave the lift. The driver supplies the waypoints and reads the simulated lift sensors.
+| Robot | Executor time | Sampled route | Result |
+| --- | ---: | --- | --- |
+| TIAGo | 76.37 s | [384 samples](docs/dispatch/tiago.trace.json) | [Passed](docs/dispatch/tiago.json) |
+| Go2 | 86.54 s | [435 samples](docs/dispatch/go2.trace.json) | [Passed](docs/dispatch/go2.json) |
 
-![Mac desktop showing the decision trace with the street scene reset to its starting position](assets/tiago-desktop.png)
-
-*DeepSeek Harness on macOS after the run. The scene has been reset to the starting position.*
-
-### 4. Check the result
-
-On our Mac run, four tests passed. TIAGo finished at **3.402 m** above the ground after the following decisions.
-
-```text
-approach → call → enter → ride → exit → done
-```
-
-Reset the scene to repeat `lesson.run`. Use a fresh directory to regenerate the skill. To test registration and decision logic without a GPU, follow the [seven-case MCP check](docs/atlas.md).
-
-### 5. Run the same package on Go2
-
-Continue in the same chat.
-
-> Keep the built Stargazer package, policy, manifest and waypoints unchanged. Stop our TIAGo simulation. Call robonix_sim with action="sim.start", scene="twilight", robot="go2", time="18:26" and lamps=true. Check the robot and initial height with sim.status. Run lesson.run without rebuilding. Compare the trace, final location and change in height with TIAGo.
-
-If the app still reports TIAGo after upgrading, quit and reopen DeepSeek Harness to reload the tool definitions. Check the robot before starting the skill.
-
-![Go2 at the starting point beside the comparison report](assets/go2-desktop.png)
-
-[Recorded run](docs/reuse.txt) · TIAGo finished at 3.402 m and Go2 at 3.720 m. Both reached the upstairs lounge with the same six decisions.
-
-The skill sees the same lift state on both runs. The simulator translates velocity commands into wheel motion or a walking gait. Compare the **change in height** because Go2 starts with its body about 31 cm above ground. The [reuse test](tests/reuse.py) checks the source fingerprint, decisions, floor, lounge position and 3.4 m ascent on one Linux host.
-
-From the plugin checkout on the host, point the test at the project created in step 3. Use the same Robonix environment and stop your preview first.
+Check the saved runs locally with Python. The [verifier](docs/dispatch/check.py) compares skill digests, tries all 64 order subsets and checks the lift crossings and stops against the recorded positions.
 
 ```sh
-export SIM_PYTHON=/path/to/simulator/.venv/bin/python
-export RBNX="$(command -v rbnx)"
-python3 tests/reuse.py /path/to/project
+python3 -B -m unittest discover -s docs/dispatch/skill
+python3 -B docs/dispatch/check.py
 ```
+
+## Desktop preview
+
+| TIAGo | Go2 |
+| --- | --- |
+| ![TIAGo in the desktop conversation](assets/tiago-desktop.png) | ![Go2 in the desktop conversation](assets/go2-desktop.png) |
+
+These screenshots show the [earlier preview lesson](docs/preview-lesson.md) with the scene reset. **Simulation** gives you interactive camera and driving controls. **Manage** runs the independent headless deployment and records its results.
 
 ## Create and control a scene
 
@@ -109,6 +74,19 @@ Open **Scene library** to review the [scene JSON](knowledge/developer.md), run i
 - Click or drag on the map to set a goal. Focus the viewport and use WASD to drive and Space to stop.
 - In Fly mode, drag to look around, use WASD to move and Q/E to descend or ascend.
 - Choose Place robot, set the heading in degrees and click the ground-floor map. The equivalent tool call uses `sim.place` with x and y in metres and yaw in radians. Reset returns to the starting pose.
+
+## Work on Robonix or robonix-client
+
+Open the source checkout in DSH. The plugin supplies [coding and contribution guidance](knowledge/contributing.md) through `robonix_contribute`. DSH uses its workspace tools to edit, build and debug. Try this request with a reproducible issue attached.
+
+> Use robonix_contribute for robonix-client. Read this checkout’s contribution rules. Reproduce the reconnect failure, add a failing test, fix it and rerun the relevant checks. Show the diff and prepare a pull request draft. Stop before publishing.
+
+Use `plan` for repository conventions, `validate` for build and test commands and `pr` for a draft and missing evidence. The tool never executes commands or publishes changes. Verify the current upstream base and review the changes before asking DSH to submit anything.
+
+## Roadmap
+
+- Compare source builds of the runtime and client with installed versions directly in the panel.
+- Debug with a physical robot. Compare Soma descriptions and Atlas contracts, then trace a request through Executor, services and hardware primitives. Start with read-only diagnostics and require explicit operator control for motion.
 
 ## Development
 
