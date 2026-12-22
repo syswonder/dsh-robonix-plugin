@@ -146,7 +146,7 @@ class World:
         if uuids != [os.environ["CUDA_VISIBLE_DEVICES"]]:
             raise RuntimeError(f"Vulkan GPU mismatch: {uuids}")
         self.device = dict(fields)["deviceName"]
-        self.renderer = Filament(self.model, self.data, 960, 540, preset="quality")
+        self.renderer = Filament(self.model, self.data, 1600, 900, preset="quality")
         if self.renderer.api != "vulkan" or "NVIDIA" not in self.device:
             raise RuntimeError(f"Expected NVIDIA Vulkan, got {self.renderer.api} {self.renderer.device}")
 
@@ -268,8 +268,8 @@ class World:
             backend=self.renderer.api,
             device=self.device,
             gpuUUID=os.environ["CUDA_VISIBLE_DEVICES"],
-            width=960,
-            height=540,
+            width=1600,
+            height=900,
         )
         if frame:
             if camera == "auto":

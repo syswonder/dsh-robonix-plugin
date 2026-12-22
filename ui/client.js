@@ -1,6 +1,6 @@
 const {createElement:h,useRef,useEffect}=require('react')
 const id='robonix'
-function Icon(){return h('img',{src:mark,width:18,height:17,alt:''})}
+function Icon(){const mask='url('+mark+') center / contain no-repeat';return h('span',{'aria-hidden':true,style:{display:'inline-block',width:18,height:17,flexShrink:0,backgroundColor:'currentColor',WebkitMask:mask,mask}})}
 function apply(ctx){
  const connection=ctx.get('connection')
  function Panel(){
