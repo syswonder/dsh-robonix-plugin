@@ -1,0 +1,27 @@
+# GPU simulation on a Linux host
+
+The CLI uses Python's standard library. The persistent worker requires an editable EmbodiedOSWorld checkout with Filament-enabled MuJoCo, Pillow, USD and the library assets. The default interpreter is `~/.venvs/embodiedosworld/bin/python`. Set `simPython` to another trusted absolute or home-relative interpreter path if needed. Preload assets as the remote user before starting. Startup allows 45 seconds.
+
+Use a host with one available NVIDIA GPU, `nvidia-smi`, `vulkaninfo` (vulkan-tools) and `/usr/share/vulkan/icd.d/nvidia_icd.json`. Check GPU availability before starting. The worker restricts Vulkan to the NVIDIA driver and verifies the Vulkan device UUID matches the GPU selected through nvidia-smi. A missing GPU, driver or renderer fails startup. No software renderer is used.
+
+```sh
+echo '{}' | python3 remote/simulation.py sim.start
+echo '{"x":1,"y":0}' | python3 remote/simulation.py sim.goal
+echo '{}' | python3 remote/simulation.py sim.status
+echo '{}' | python3 remote/simulation.py sim.stop
+```
+
+Each command reads one JSON object and emits one JSON object. Check `ok` and `error`. The default scene is the library. Both `auto` and `library` require the library to load. Set `scene` to `indoor` explicitly for the small test scene. A second start returns the existing session. Stop before changing scene or interpreter. The session survives SSH disconnects until stopped. Its Unix socket, lock and startup log live under `~/.local/state/robonix-dsh/`.
+
+- `sim.frame` adds a base64 JPEG of the 960 × 540 forward camera (Filament quality preset, JPEG quality 93, 4:4:4) to the current state.
+- `sim.pause` freezes physics. `sim.resume` continues and `sim.reset` reloads the world unpaused.
+- Coordinates are metres, yaw is radians and time is simulated seconds. Bounds are minimum x, minimum y, maximum x, maximum y. Each obstacle gives centre x, centre y, full width and full height.
+- `sim.goal` replaces the route. A successful response accepts the destination. Monitor position to confirm arrival.
+
+## Motion and limits
+
+The library uses the actual TIAGo base velocity driver, head camera and library scene in EmbodiedOSWorld. It does not run episode events, scoring or ROS 2. The small indoor model sets planar and wheel joint velocities directly before MuJoCo integration. It approximates differential drive without motor torque control.
+
+Both modes use simulator ground truth, a static 20 cm grid, four-neighbour breadth-first search and a heading controller capped at 0.4 m/s and 1 rad/s. The library map covers the lobby, café and adjacent hall using approximate axis-aligned collision boxes. Narrow passages, moving objects and contacts can block motion. There is no automatic recovery or guarantee of arrival. Rendering runs on demand in the physics loop and can slow simulated time.
+
+Run `SIM_PYTHON=/absolute/path/to/.venv/bin/python python3 tests/test_simulation.py -v` for isolated CLI tests. The library test expects the environment inside the checkout.

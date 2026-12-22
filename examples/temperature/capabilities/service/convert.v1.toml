@@ -1,0 +1,9 @@
+[contract]
+id = "robonix/service/temperature/convert"
+version = "1"
+kind = "service"
+idl = "temperature/srv/Convert.srv"
+description = "Convert a Celsius reading to degrees Fahrenheit."
+
+[mode]
+type = "rpc"
