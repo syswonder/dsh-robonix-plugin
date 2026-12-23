@@ -5,7 +5,7 @@ import cp from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { call, request, normalize, sshTarget } from '../src/transport.js'
+import { call, request, normalize, sshTarget, workerCommand } from '../src/transport.js'
 
 test('simulation quality accepts only boolean overrides', () => {
  for(const action of ['sim.start','sim.frame']){
@@ -73,4 +73,44 @@ test('SSH address and optional overrides stay separate from remote payloads', ()
  }
  for(const bad of [{port:0},{port:65536},{port:'1 -v'},{user:'-v'},{host:'999.1.1.1'},{host:'u@host'}])
   assert.throws(()=>normalize({host:'lab',...bad}))
+})
+
+test('local and WSL run the same workers without SSH or shell interpolation',()=>{
+ const local=normalize({mode:'local',host:'old',project:'/tmp'})
+ assert.equal(local.host,'')
+ assert.deepEqual(workerCommand(local,null,'linux'),['bash','-seuo','pipefail'])
+ assert.deepEqual(workerCommand(local,'reader','darwin'),['python3','-u','-c','reader'])
+ assert.throws(()=>workerCommand(local,null,'win32'))
+ const wsl=normalize({mode:'wsl',distro:'Ubuntu-24.04'})
+ assert.throws(()=>workerCommand(wsl,null,'darwin'))
+ const args=workerCommand(wsl,null,'win32')
+ assert.match(args[0],/wsl\.exe$/)
+ assert.deepEqual(args.slice(1),['--distribution','Ubuntu-24.04','--cd','~','--exec','bash','-seuo','pipefail'])
+ assert.deepEqual(workerCommand({...wsl,distro:''},'reader','win32').slice(1),['--cd','~','--exec','python3','-u','-c','reader'])
+ for(const distro of ['--help','bad;command','a\nb'])assert.throws(()=>normalize({mode:'wsl',distro}))
+ assert.throws(()=>normalize({mode:'unknown'}))
+ assert.throws(()=>request(local,'project.build',{},true),/agent writes/)
+ assert.equal(normalize({host:'lab'}).mode,'ssh')
+ assert.equal(request(wsl,'project.list').distro,undefined)
+})
+
+test('local mode connects and inventories an isolated project without a host', {skip:process.platform==='win32'},async t=>{
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const home=fs.mkdtempSync(join(tmpdir(),'dsh-local-'))
+ t.after(()=>fs.rmSync(home,{recursive:true,force:true}))
+ const script=`
+  import {call} from './src/transport.js'
+  import assert from 'node:assert/strict'
+  const cfg={mode:'local',project:process.env.HOME}
+  assert.equal((await call('config.save',cfg)).ok,true)
+  assert.equal((await call('connect')).mode,'local')
+  const result=await call('project.list',{},true)
+  assert.deepEqual(result.packages,[],JSON.stringify(result))
+  assert.equal((await call('dev.list',{},true)).ok,true)
+  assert.equal((await call('sim.status',{},true)).running,false)
+  assert.equal((await call('config.save',{mode:'ssh',host:'different'},true)).ok,false)
+  assert.equal((await call('config.get')).config.mode,'local')
+ `
+ cp.execFileSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,HOME:home},timeout:15000})
 })

@@ -19,6 +19,18 @@ if os.environ.get("ROBONIX_SIM_TEST") == "1":
 SOCKET = str(ROOT / "simulation.sock")
 
 
+def socket_address(operation):
+    # AF_UNIX limits even absolute socket names to ~104 bytes on macOS.
+    if len(os.fsencode(SOCKET)) < 104:
+        return operation(SOCKET)
+    previous = os.getcwd()
+    try:
+        os.chdir(ROOT)
+        return operation("simulation.sock")
+    finally:
+        os.chdir(previous)
+
+
 def custom_scene(spec):
     # EOW also accepts Python block paths. Restrict input before calling EOW.
     if not isinstance(spec, dict) or spec.keys() - {"schema", "ground", "room", "light", "blocks", "camera"}:
@@ -348,7 +360,7 @@ def serve(request):
     world = World(request)
     with socket.socket(socket.AF_UNIX) as server:
         Path(SOCKET).unlink(missing_ok=True)
-        server.bind(SOCKET)
+        socket_address(server.bind)
         server.listen(8)
         try:
             now = time.monotonic()
@@ -417,7 +429,7 @@ def rpc(action, args):
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(45)
         try:
-            client.connect(SOCKET)
+            socket_address(client.connect)
         except (FileNotFoundError, ConnectionRefusedError):
             return None
         client.sendall(json.dumps([action, args]).encode() + b"\n")

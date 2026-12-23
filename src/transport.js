@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
-const defaults = { host:'',user:'',port:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
+const defaults = { mode:'ssh',distro:'',host:'',user:'',port:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
 export const actions = ['dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop','scene.list','scene.save','scene.read','scene.delete','sim.place','connect','sim.catalog','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
 const readOnly = new Set(['dev.list','dev.read','dev.inspect','scene.list','scene.read','project.status','project.logs','project.list','connect','sim.catalog','sim.status','sim.frame','runtime.status','runtime.logs'])
 export function normalize(input) {
@@ -19,9 +19,16 @@ export function normalize(input) {
   if(v.length>512||/[\x00-\x1f]/.test(v))throw Error('Invalid '+k)
   if(v)cfg[k]=v
  }
- if(!isIP(cfg.host)&&(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$/.test(cfg.host)||/^[0-9.]+$/.test(cfg.host)))throw Error('Enter an IP address, hostname or SSH alias')
- if(cfg.user&&!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(cfg.user))throw Error('Invalid SSH username')
- if(cfg.port&&(!/^[1-9][0-9]{0,4}$/.test(cfg.port)||Number(cfg.port)>65535))throw Error('SSH port must be between 1 and 65535')
+ if(!['ssh','local','wsl'].includes(cfg.mode))throw Error('Invalid development environment')
+ if(cfg.mode==='ssh'){
+  if(!isIP(cfg.host)&&(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$/.test(cfg.host)||/^[0-9.]+$/.test(cfg.host)))throw Error('Enter an IP address, hostname or SSH alias')
+  if(cfg.user&&!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$/.test(cfg.user))throw Error('Invalid SSH username')
+  if(cfg.port&&(!/^[1-9][0-9]{0,4}$/.test(cfg.port)||Number(cfg.port)>65535))throw Error('SSH port must be between 1 and 65535')
+ }else{
+  cfg.host=cfg.user=cfg.port=''
+  if(cfg.mode==='wsl'&&cfg.distro&&!/^[A-Za-z0-9_][A-Za-z0-9_. -]{0,127}$/.test(cfg.distro))throw Error('Invalid WSL distribution')
+ }
+ if(cfg.mode!=='wsl')cfg.distro=''
  return cfg
 }
 function load(){
@@ -30,7 +37,7 @@ function load(){
 }
 export function request(cfg,action,args={},agent=false){
  if(!actions.includes(action)) throw Error('Unknown action')
- if(!cfg.host) throw Error('Configure SSH in Settings first')
+ if(!cfg.host&&!['local','wsl'].includes(cfg.mode)) throw Error('Choose a development environment in Settings first')
  if(agent && !readOnly.has(action)&&!cfg.agentWrite)throw Error('Enable agent writes in Robonix Settings.')
  if(action.startsWith('dev.')){
    const data={rbnx:cfg.rbnx,robonix_home:cfg.robonix_home,simPython:cfg.simPython}
@@ -53,6 +60,8 @@ export function request(cfg,action,args={},agent=false){
    if(typeof args[key]!=='string'||args[key].length>300||!/^\w[\w./-]*$/.test(args[key])||args[key].split('/').includes('..'))throw Error('Invalid path')
    data[key]=args[key]
  }
+ delete data.mode
+ delete data.distro
  delete data.host
  delete data.user
  delete data.port
@@ -114,13 +123,44 @@ let stream
 export function sshTarget({host,user,port}){
  return [...(user?['-l',user]:[]),...(port?['-p',port]:[]),'--',host]
 }
+// Both the request worker and the persistent camera reader use this route.
+// Pass argument arrays directly, without cmd.exe or a local shell string.
+export function workerCommand(cfg,reader,platform=process.platform){
+ const argv=reader?['python3','-u','-c',reader]:['bash','-seuo','pipefail']
+ if(cfg.mode==='local'){
+  if(platform==='win32')throw Error('Choose WSL or SSH on Windows')
+  return argv
+ }
+ if(cfg.mode==='wsl'){
+  if(platform!=='win32')throw Error('WSL requires a Windows DSH server')
+  const distribution=cfg.distro?['--distribution',cfg.distro]:[]
+  return [join(process.env.SystemRoot||'C:/Windows','System32','wsl.exe'),...distribution,'--cd','~','--exec',...argv]
+ }
+ const remote=reader?"python3 -u -c '"+reader+"'":'bash -seuo pipefail'
+ const windows=platform==='win32'
+ const ssh=windows?join(process.env.SystemRoot||'C:/Windows','System32','OpenSSH','ssh.exe'):'/usr/bin/ssh'
+ const options=windows?opts.filter((v,i)=>!/^Control/.test(v)&&!(v==='-o'&&/^Control/.test(opts[i+1]))):opts
+ return [ssh,...options,...sshTarget(cfg),remote]
+}
+function startWorker(cfg,reader,options={}){
+ const [file,...args]=workerCommand(cfg,reader)
+ if(cfg.mode==='local'||cfg.mode==='wsl'){
+  const env={}
+  for(const key of ['HOME','PATH','USER','LOGNAME','LANG','LC_ALL','TMPDIR','SystemRoot','USERPROFILE','LOCALAPPDATA','TEMP','TMP','SystemDrive','XDG_RUNTIME_DIR','DISPLAY','WAYLAND_DISPLAY','CUDA_VISIBLE_DEVICES']){
+   if(process.env[key]!==undefined)env[key]=process.env[key]
+  }
+  options={...options,env,cwd:homedir(),windowsHide:true}
+ }
+ return spawn(file,args,options)
+}
 function nextFrame(cfg,camera='auto',fly,drive,fast){
  const line=JSON.stringify(['sim.frame',{camera,fly,drive,fast}])+'\n'
- const target=JSON.stringify(sshTarget(cfg))
+ const target=JSON.stringify([cfg.mode,cfg.distro,...sshTarget(cfg)])
  if(stream?.target!==target)stream?.close()
  if(!stream){
   const reader = `import sys,socket,os
-path=os.path.expanduser("~/.local/state/robonix-dsh/simulation.sock")
+os.chdir(os.path.expanduser("~/.local/state/robonix-dsh"))
+path="simulation.sock"
 for line in sys.stdin.buffer:
  with socket.socket(socket.AF_UNIX) as s:
   s.settimeout(15)
@@ -129,7 +169,7 @@ for line in sys.stdin.buffer:
   while chunk:=s.recv(65536):
    sys.stdout.buffer.write(chunk)
   sys.stdout.buffer.write(bytes([10]))`
-  const child=spawn('/usr/bin/ssh',[...opts,...sshTarget(cfg),"python3 -u -c '"+reader+"'"])
+  const child=startWorker(cfg,reader)
   const pending=[]
   let buf='',err='',idle
   const channel=stream={target,close(message){
@@ -180,17 +220,17 @@ for line in sys.stdin.buffer:
  }
  return stream.send(line)
 }
-function sshb(cfg,script,timeout,signal){
+function runWorker(cfg,script,timeout,signal){
  return new Promise((resolve,reject)=>{
-  const child=spawn('/usr/bin/ssh',[...opts,...sshTarget(cfg),'bash -seuo pipefail'],{timeout,signal})
+  const child=startWorker(cfg,null,{timeout,signal})
   let out='',err=''
   child.stdout.on('data',b=>{out+=b;if(out.length>2000000)child.kill()})
   child.stderr.on('data',b=>{err=(err+b).slice(-1000)})
   child.on('error',reject)
   child.stdin.on('error',()=>{})
   child.on('close',code=>{
-   if(code!==0)return reject(Error(err||'SSH interrupted or timed out'))
-   try{resolve(JSON.parse(out.trim().split('\n').at(-1)))}catch{reject(Error('Invalid response from remote worker'))}
+   if(code!==0)return reject(Error(err||'Worker interrupted or timed out'))
+   try{resolve(JSON.parse(out.trim().split('\n').at(-1)))}catch{reject(Error('Invalid response from worker'))}
   })
   child.stdin.end(script)
  })
@@ -199,13 +239,15 @@ export async function call(action,args={},agent=false,signal){
  try{
   if(action==='config.save'&&!agent){
    const cfg=normalize(args)
+   workerCommand(cfg)
    mkdirSync(dir,{recursive:true,mode:0o700})
    const tmp=file+'.'+randomUUID()
    writeFileSync(tmp,JSON.stringify(cfg,null,2),{mode:0o600});renameSync(tmp,file)
+   stream?.close()
    return {ok:true,config:cfg,output:'Saved'}
   }
   const cfg=load()
-  if(action==='config.get'&&!agent)return {ok:true,config:cfg}
+  if(action==='config.get'&&!agent)return {ok:true,config:cfg,platform:process.platform}
   const scenes=join(dir,'scenes')
   if(action.startsWith('scene.')){
    request(cfg,action,args,agent)
@@ -219,6 +261,8 @@ export async function call(action,args={},agent=false,signal){
   const data=request(cfg,action,args,agent)
   if(action==='sim.frame'&&!agent)return await nextFrame(cfg,data.camera,args.fly,args.drive,data.fast)
   if(action==='sim.stop')stream?.close()
-  return await sshb(cfg,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
+  const result=await runWorker(cfg,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
+  if(action==='connect')result.mode=cfg.mode
+  return result
  }catch(e){return {ok:false,error:e.message}}
 }

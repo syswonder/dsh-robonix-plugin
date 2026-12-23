@@ -212,6 +212,7 @@ def ticks(pid):
 def owned(owner, manifest, cli):
     if not owner.exists():
         return False
+    require(sys.platform == "linux", "Process management requires Linux. Choose a Linux host in Settings.")
     ticket = json.loads(owner.read_text())
     pid = ticket["pid"]
     if not ticket["ticks"] or ticks(pid) != ticket["ticks"]:
@@ -285,6 +286,8 @@ def dispatch(action, config):
     root = Path(config["project"]).expanduser()
     require(root.is_absolute() and root.is_dir(), "project must be an existing absolute directory")
     root = root.resolve()
+    if action in {"project.start", "project.stop", "runtime.start", "runtime.stop"}:
+        require(sys.platform == "linux", "Process management requires Linux. Choose a Linux host in Settings.")
     if action == "project.list":
         return inventory(root)
     binary = os.path.expanduser(config.get("rbnx") or "rbnx")

@@ -41,8 +41,8 @@ export function apply(ctx){
   client:'Inspect Robonix Client and its default Atlas via client.system (read only). Reports active and failed providers. Never implies the simulation is connected.',
   scene:'Create reusable simulation environments. Save a new scene.v1 JSON with scene.save, list or read by name. Never overwrite. Start with robonix_sim savedScene. Consult robonix_docs scene first.',
   sim:'Use sim.catalog for available mobile robot IDs and scene.list for saved scenes. Start with an explicit robot and savedScene or sceneJSON. Read sim.status first. Goals are in metres. Use available lift stops only.',
-  runtime:'Connect to the configured Linux host and check Robonix running state, logs or start and stop the plugin-owned deployment.',
-  project:'Use project.list for the remote source revision, deployment manifests and packages. Start, stop or inspect the selected package. Create a named Robonix primitive, service or skill package, validate its interface, generate bindings, build or test the selected package on Linux.'
+  runtime:'Connect to the selected development environment (local, WSL or SSH) and check Robonix running state, logs or start and stop the plugin-owned deployment.',
+  project:'Use project.list for the configured source revision, deployment manifests and packages. Start, stop or inspect the selected package. Create a named Robonix primitive, service or skill package, validate its interface, generate bindings, build or test the selected package on Linux.'
  })){
   const available=group==='client'?['client.system']:actions.filter(a=>a.startsWith(group+'.')||group==='runtime'&&a==='connect').filter(a=>!['sim.frame','scene.delete'].includes(a))
   const properties={action:{type:'string',enum:available}}

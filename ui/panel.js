@@ -1,4 +1,12 @@
 const zh = {
+  "Development environment":"开发环境","Execution mode":"执行方式","Local":"本机","Local · DSH server":"本机 · DSH 服务所在机器",
+  "SSH · Remote host":"SSH · 远程主机","WSL2 · Windows":"WSL2 · Windows","WSL distribution":"WSL 发行版","Default distribution":"默认发行版",
+  "Runs on the DSH server with its current user. Process management requires Linux.":"使用 DSH 服务的当前用户运行。进程管理需要 Linux。",
+  "Use Linux paths inside WSL2. Run wsl -l -v in PowerShell to find the distribution name.":"填写 WSL2 内的 Linux 路径。在 PowerShell 中运行 wsl -l -v 查看发行版名称。",
+  "Invalid WSL distribution":"WSL 发行版名称无效","Project folder":"项目目录","Enter a project folder":"请输入项目目录",
+  "Set the robot IP and Atlas port in Robonix Client. The development environment is independent.":"请在 Robonix Client 中设置机器人 IP 和 Atlas 端口。开发环境与机器人连接相互独立。",
+  "Process management requires Linux. Choose a Linux host in Settings.":"进程管理需要 Linux。请在设置中选择 Linux 主机。",
+
   "Set the robot IP and Atlas port in Robonix Client. SSH settings only affect the development host.":"请在 Robonix Client 中设置机器人 IP 和 Atlas 端口。SSH 设置只用于连接开发主机。",
   "Connect a development host in Settings to use this section.":"请先在设置中连接开发主机。","Client":"客户端","Open Settings":"打开设置",
 
@@ -256,7 +264,7 @@ export function mount(root, call) {
   logo.alt='Robonix'
   const nav = element(header,'nav','grow')
   const host = button(header,t('Offline'),()=>toggleConnection(connection.hidden),'host','host')
-  host.title=t('SSH connection')
+  host.title=t('Development environment')
   host.setAttribute('aria-expanded','false')
   const connection=box(ui,'connection')
   connection.hidden=true
@@ -270,14 +278,17 @@ export function mount(root, call) {
   button(connection,t('Edit connection'),()=>{
     toggleConnection(false)
     show('config')
-    inputs.host.focus()
-    inputs.host.select()
+    const input=inputs.mode.value==='ssh'?inputs.host:inputs.mode.value==='wsl'?inputs.distro:inputs.project
+    input.focus()
+    input.select()
   })
   function describeConnection(status){
-    const {host:name,user,port}=saved
+    const {host:name,user,port,mode,distro}=saved
     const address=name?.includes(':')?'['+name+']':name
-    destination.textContent=name?[status||t(connected?'Connected':'Saved host'),(user?user+'@':'')+address+(port?':'+port:'')].join(' · '):t('No saved host')
-    reconnect.hidden=!name
+    const label=mode==='local'?t('Local'):mode==='wsl'?'WSL2 · '+(distro||t('Default distribution')):
+      name&&(user?user+'@':'')+address+(port?':'+port:'')
+    destination.textContent=label?[status||t(connected?'Connected':'Saved host'),label].join(' · '):t('No saved host')
+    reconnect.hidden=!label
   }
   function toggleConnection(open){
     describeConnection()
@@ -320,19 +331,51 @@ export function mount(root, call) {
     input.placeholder = placeholder || ''
     return input
   }
-  const settings = card(pages.config,t('Development host'),'host')
+  const settings = card(pages.config,t('Development environment'),'host')
   settings.section.classList.add('sshSettings')
   const connectionStatus=span(settings.head,'','caption')
   connectionStatus.setAttribute('role','status')
-  span(settings.section,t('Use a trusted Linux host with SSH key access. Leave username and port blank to use your SSH configuration.'),'caption')
-  const fields = box(settings.section,'fields')
   const inputs = {}
   let saved = {}
+  const modeLabel=element(settings.section,'label','field environment')
+  span(modeLabel,t('Execution mode'))
+  const environment=inputs.mode=element(modeLabel,'select')
+  environment.name='mode'
+  const explanation=span(settings.section,'','caption')
+  const fields = box(settings.section,'fields')
+  function environmentOptions(platform){
+    environment.replaceChildren()
+    const windows=platform==='win32'
+    element(environment,'option',null,t(windows?'WSL2 · Windows':'Local · DSH server')).value=windows?'wsl':'local'
+    element(environment,'option',null,t('SSH · Remote host')).value='ssh'
+  }
+  environmentOptions()
+  inputs.distro=field(fields,t('WSL distribution'),'distro',t('Default distribution'))
   inputs.host=field(fields,t('IP address or hostname'),'host',t('192.0.2.10 or SSH alias'))
   inputs.user=field(fields,t('SSH username'),'user',t('SSH default'))
   inputs.port=field(fields,t('SSH port'),'port',t('SSH default'))
   inputs.port.inputMode='numeric'
-  inputs.project=field(fields,t('Remote project folder'),'project','~/Code/my-project')
+  inputs.project=field(fields,t('Project folder'),'project','~/Code/my-project')
+  function displayEnvironment(){
+    const ssh=environment.value==='ssh',wsl=environment.value==='wsl'
+    for(const key of ['host','user','port'])inputs[key].parentElement.hidden=!ssh
+    inputs.distro.parentElement.hidden=!wsl
+    explanation.textContent=t(ssh?'Use a trusted Linux host with SSH key access. Leave username and port blank to use your SSH configuration.':
+      wsl?'Use Linux paths inside WSL2. Run wsl -l -v in PowerShell to find the distribution name.':
+      'Runs on the DSH server with its current user. Process management requires Linux.')
+  }
+  const drafts=new Map()
+  let previousMode
+  environment.onchange=()=>{
+    const paths=['project','rbnx','simPython','robonix_home','package','manifest','codegen_scope']
+    drafts.set(previousMode,Object.fromEntries(paths.map(k=>[k,inputs[k].value])))
+    previousMode=environment.value
+    for(const key of paths)inputs[key].value=drafts.get(previousMode)?.[key]||''
+    displayEnvironment()
+    write.checked=false
+  }
+  fields.oninput=()=>{write.checked=false}
+  displayEnvironment()
   const configActions = box(pages.config,'row actions saveConnection')
   button(configActions,t('Save'),()=>save(false),'check')
   button(configActions,t('Save and connect'),()=>save(true),'host','primary')
@@ -359,7 +402,7 @@ export function mount(root, call) {
   pages.config.append(configActions)
   pages.config.oninput=()=>{connectionStatus.textContent=''}
   async function save(connect) {
-    if(!inputs.project.value.trim()){alert.textContent=t('Enter a remote project folder');inputs.project.focus();return}
+    if(!inputs.project.value.trim()){alert.textContent=t('Enter a project folder');inputs.project.focus();return}
     const args = {...saved,agentWrite:write.checked}
     for (const [key,input] of Object.entries(inputs)) args[key] = input.value.trim()
     args.package ||= '.'
@@ -938,7 +981,7 @@ export function mount(root, call) {
     if (!name.value.trim()) { name.focus(); return }
     command('project.new',{name:name.value.trim(),kind:kind.value})
   },'plus','primary')
-  span(chat,t('Set the robot IP and Atlas port in Robonix Client. SSH settings only affect the development host.'),'caption')
+  span(chat,t('Set the robot IP and Atlas port in Robonix Client. The development environment is independent.'),'caption')
   const offline=box(pages.run,'row offline')
   span(offline,t('Connect a development host in Settings to use this section.'),'caption grow')
   button(offline,t('Open Settings'),()=>show('config'))
@@ -1168,7 +1211,7 @@ export function mount(root, call) {
     if (!alive) return
     if (!res.ok) alert.textContent = t(res.error || 'Failed')
     output.textContent = res.output || res.error || (res.ok?t('Done'):t('Failed'))
-    if(id==='config.save'&&res.ok&&(['host','port','user','project'].some(k=>res.config[k]!==saved[k])))clearInventory()
+    if(id==='config.save'&&res.ok&&(['mode','distro','host','port','user','project'].some(k=>res.config[k]!==saved[k])))clearInventory()
     if ((id === 'config.save' && res.ok) || id === 'connect') {
       devVersion++
       clearTimeout(devTimer)
@@ -1178,7 +1221,7 @@ export function mount(root, call) {
       fileText.textContent=devStatus.textContent=''
       connected = id === 'connect' && res.ok
       manage(active==='config'?0:groupIndex)
-      host.lastChild.textContent = connected ? 'SSH' : t('Offline')
+      host.lastChild.textContent = connected ? (saved.mode==='local'?t('Local'):saved.mode==='wsl'?'WSL2':'SSH') : t('Offline')
       host.classList.toggle('live',connected)
       connectionStatus.textContent=t(connected?'Connected':'Offline')
       describeConnection(connected?undefined:t('Offline'))
@@ -1220,11 +1263,16 @@ export function mount(root, call) {
       return
     }
     saved = res.config
+    environmentOptions(res.platform)
     describeConnection()
     for (const [key,e] of Object.entries(inputs)) e.value = res.config[key] || ''
     select.value = saved.codegen_scope === 'package' ? 'package' : ''
     write.checked = res.config.agentWrite === true
-    if (!inputs.host.value || !inputs.project.value) show('config')
+    environment.value=saved.mode||'ssh'
+    if(!environment.value){environment.selectedIndex=0;write.checked=false;inputs.project.value=''}
+    previousMode=environment.value
+    displayEnvironment()
+    if (environment.value!==(saved.mode||'ssh') || (environment.value==='ssh'&&!inputs.host.value) || !inputs.project.value) show('config')
     else if (active === 'sim') await command('connect')
   })
   return ()=>{

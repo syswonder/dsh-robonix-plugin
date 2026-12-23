@@ -18,13 +18,13 @@ A DeepSeek Harness plugin for developing [Robonix](https://github.com/syswonder/
 
 ## Quick Start
 
-Use the **main branch** for the development tools. The published archive contains the earlier preview workflow. [Install from source and connect your Linux host](docs/quickstart.md). Open **Robonix → Manage** beside a new conversation and enable **Allow agent writes** for a trusted host.
+Use the **main branch** for the development tools. The published archive contains the earlier preview workflow. [Install from source and choose a development environment](docs/quickstart.md). In **Robonix → Settings**, select **Local** for the DSH server itself, **WSL2** for a Linux distribution on Windows, or **SSH** for a remote machine. Open **Manage → Project** to inspect your checkout. Enable **Allow agent writes** only for trusted work.
 
 Start with the configured project.
 
 > Inspect this project with robonix_project. List its packages, contracts and deployment manifests. Explain which services depend on which primitives. Do not build or start anything.
 
-For the optional one-way guide, use a remote checkout of this repository as the project. The [template](kit/workspace.json) and its Python scripts live in that checkout. The installed plugin contains no example packages. See [workspace templates](docs/workspaces.md) to bring your own.
+For the optional one-way guide, use a checkout of this repository as the project. The [template](kit/workspace.json) and its Python scripts live in that checkout. The installed plugin contains no example packages. See [workspace templates](docs/workspaces.md) to bring your own.
 
 > Use robonix_dev to create first_guide from template kit. Read GUIDE.md with dev.read and inspect the targets. Write a Python skill that takes a visitor from the street to the upstairs lounge. Test that it never boards a moving lift. Build it, run TIAGo and report the measured final position and Executor plan ID.
 

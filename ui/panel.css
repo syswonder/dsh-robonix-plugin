@@ -170,7 +170,8 @@ main>.card pre{background:var(--tint);padding:10px 12px;border-radius:8px}
 .connection button,.groups button{font-size:12px;font-weight:550}
 .connection button{color:var(--accent)}
 .sshSettings .fields{margin-top:14px;grid-template-columns:minmax(0,2fr) minmax(100px,1fr)}
-.sshSettings .field:is(:first-child,:last-child){grid-column:1/-1}
+.sshSettings .environment{margin-top:12px}
+.sshSettings .field:has(input:is([name=host],[name=distro],[name=project])){grid-column:1/-1}
 .sshSettings>.caption,.page>.card>.caption,.chat>.caption,.launch>.caption{display:block;margin-top:6px;line-height:1.55}
 .page .permission{padding:10px 0 0}
 .page .paths summary{font-size:13px;font-weight:600;color:var(--ink)}

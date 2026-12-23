@@ -18,11 +18,27 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 Keep the archive. Restart the app. Open **Robonix** from the sidebar or the right pane's **+** menu. A fresh archive path prevents a cached package from masking local changes.
 
-## Connect an existing Linux toolchain
+## Choose where commands run
 
-This tutorial uses an optional project template. On Linux clone this repository with `git clone https://github.com/syswonder/dsh-robonix-plugin.git` into a new directory. Select the clone root as your remote project. Confirm `kit/workspace.json` exists. Review the template scripts before enabling writes. For ordinary package management select your own checkout instead. No tutorial files are installed with the plugin.
+In **Settings → Execution mode**, choose the environment where your checkout and tools live.
 
-In **Settings**, enter the Linux development host IP address, hostname or SSH alias. Leave username and port blank to use your SSH configuration. Verify the host key and set up key authentication first. Enter the remote project directory. Under **Tool paths**, set the absolute path to `rbnx`, **Robonix home** and the simulation Python executable if needed. Choose **Save and connect**. Click **SSH** to check the saved destination or reconnect. The development worker allocates its own directory under `~/.local/state/robonix-dsh/dev/`. It never needs a copy of your DSH model key.
+| Where the DSH server runs | Mode | Project folder |
+| --- | --- | --- |
+| On the development machine, including inside WSL2 | Local | A path visible to that server |
+| On Windows with a Linux toolchain in WSL2 | WSL2 | A Linux path such as `/home/dev/robot` |
+| On a different machine | SSH | A path on the remote Linux host |
+
+**Local** uses the DSH server account. On macOS you can inspect projects and run compatible tools. Managed package and deployment processes require Linux. The simulation also needs its own dependencies and compatible graphics drivers.
+
+**WSL2** uses the default distribution when the name is blank. Run `wsl -l -v` in PowerShell and enter the exact name of a version 2 distribution to select it. Install Bash, Python 3 and your tools inside that distribution. Use Linux paths for every tool. This mode invokes `wsl.exe` directly and needs no SSH server.
+
+**SSH** accepts an IP address, hostname or alias. Verify the host key and configure key access first. Leave username and port blank to use your SSH configuration.
+
+## Run the Linux example
+
+This tutorial uses an optional project template. On Linux clone this repository with `git clone https://github.com/syswonder/dsh-robonix-plugin.git` into a new directory. Select the clone root as your project. Confirm `kit/workspace.json` exists. Review the template scripts before enabling writes. For ordinary package management select your own checkout instead. No tutorial files are installed with the plugin.
+
+Enter the **Project folder** in the selected environment. Under **Tool paths**, set the absolute path to `rbnx`, **Robonix home** and the simulation Python executable if needed. Choose **Save and connect**. Click the environment badge to check the saved destination or reconnect. The development worker allocates its own directory under `~/.local/state/robonix-dsh/dev/`. It never needs a copy of your DSH model key.
 
 The host must already have the following.
 
@@ -30,7 +46,7 @@ The host must already have the following.
 - Python 3.10+ with grpcio, grpcio-tools and the Robonix API dependencies. A separate simulation interpreter must import MuJoCo and EmbodiedOSWorld, with scene.v1, elevator blocks, TIAGo and Go2 assets. Our test host used a development checkout based on `bd40af68` with local changes. A clean upstream checkout has not been verified.
 - Free loopback ports 50091, 50094, 59743–59745, 59751 and 59761. Run only one development deployment at a time. The offline simulation uses CPU physics. No GPU or ROS 2 installation is required for this path.
 
-Enable **Allow agent writes** only for a trusted host and session. Builds, tests and skills run as the SSH user. The workspace separates files, it does not sandbox Python. Turn the switch off after the task.
+Enable **Allow agent writes** only for a trusted host and session. Builds, tests and skills run as the selected environment’s user. The workspace separates files, it does not sandbox Python. Turn the switch off after the task.
 
 ## Ask DSH
 
