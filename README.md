@@ -17,9 +17,9 @@ Robonix development workbench plugin for **DeepSeek Harness Desktop (DSH)** — 
 
 ---
 
-## Install into DeepSeek Harness Desktop
+## Install into DeepSeek Harness (CLI & Desktop)
 
-Requires **Node.js 22+** and **DeepSeek Harness Desktop `0.3.0-rc.4+`** (`0.3.0-rc.5` verified).
+Requires **Node.js 22+** and **DeepSeek Harness (`dsh` CLI or Desktop `0.3.0-rc.4+`)**.
 
 ```sh
 git clone https://github.com/syswonder/dsh-robonix-plugin.git
@@ -27,8 +27,14 @@ cd dsh-robonix-plugin
 npm run build
 dest=$(mktemp -d "$HOME/robonix-plugin-XXXXXXXX")
 archive=$(npm pack --silent --pack-destination "$dest")
-DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$dest/$archive"
+
+# Standard dsh CLI (registers all 6 Robonix agent tools in terminal dsh)
+dsh plugin add "$dest/$archive"
+
+# DeepSeek Harness Desktop (adds the visual sidebar workbench + agent tools)
+dsh plugin --profile desktop add "$dest/$archive"
+# Or with the bundled macOS app binary:
+# "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "$dest/$archive"
 ```
 
 Restart DeepSeek Harness Desktop and open **Robonix** from the sidebar or right-pane **+** menu:

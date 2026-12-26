@@ -17,7 +17,7 @@
 
 ---
 
-## 安装到 DeepSeek Harness Desktop
+## 安装到 DeepSeek Harness（CLI 与桌面端）
 
 环境要求：**Node.js 22+** 与 **DeepSeek Harness Desktop `0.3.0-rc.4+`**（已在 `0.3.0-rc.5` 实测通过）。
 
@@ -27,8 +27,13 @@ cd dsh-robonix-plugin
 npm run build
 dest=$(mktemp -d "$HOME/robonix-plugin-XXXXXXXX")
 archive=$(npm pack --silent --pack-destination "$dest")
-DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$dest/$archive"
+# 终端版 dsh CLI（启用全部 6 组 Robonix Agent 工具）
+dsh plugin add "$dest/$archive"
+
+# DeepSeek Harness Desktop 桌面端（启用可视化侧栏与 Agent 工具）
+dsh plugin --profile desktop add "$dest/$archive"
+# 若桌面端自带独立 dsh 二进制，可改用：
+# "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "$dest/$archive"
 ```
 
 重启 DeepSeek Harness Desktop，在右侧边栏打开 **Robonix** 面板即可使用（开发 / 机器人 / 仿真 / 连接 四个页签）。
