@@ -2,7 +2,7 @@
 
 [中文说明](./README.zh.md) · [Tutorial](./docs/quickstart.md)
 
-Robonix 1.2 development workbench plugin for **DeepSeek Harness Desktop (DSH)** — supporting **real physical robots**, live **Atlas / Scribe** debugging, package development, and optional **MuJoCo / EmbodiedOSWorld** simulation.
+Robonix development workbench plugin for **DeepSeek Harness Desktop (DSH)** — supporting **real physical robots**, live **Atlas / Scribe** debugging, package development, and built-in **EmbodiedOSWorld (Filament GPU real-time rendering)** simulation with default sim primitives & services.
 
 > Using **Codex, Claude Code, Antigravity, Qoder, Trae, or Cursor** instead? Use our dedicated MCP & Agent Skills repository **[`syswonder/robonix-agent-kit`](https://github.com/syswonder/robonix-agent-kit)** (it shares `~/.config/robonix-dsh/connection.json` seamlessly with DSH).
 

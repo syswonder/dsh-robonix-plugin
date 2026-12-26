@@ -2,7 +2,7 @@
 
 [English](./README.md) · [上手教程](./docs/quickstart.md)
 
-面向 **Robonix 1.2** 的 **DeepSeek Harness Desktop (DSH)** 插件：在一个清爽的侧栏工作台中统一完成**技能/服务/原语开发**、**真机与仿真 Atlas/Scribe 实时排障**以及可选的**交互仿真预览**。
+面向 **Robonix** 的 **DeepSeek Harness Desktop (DSH)** 插件：在一个清爽的侧栏工作台中统一完成**技能/服务/原语开发**、**真机与仿真 Atlas/Scribe 实时排障**以及内置 **EmbodiedOSWorld（Filament GPU 实时渲染）** 仿真环境、基础仿真原语服务与可视化 Skill 开发。
 
 > 如果你日常使用 **Codex、Claude Code、Antigravity、Qoder、Trae 或 Cursor**，请使用我们独立维护的通用 MCP 与 Agent Skills 工具链仓库 **[`syswonder/robonix-agent-kit`](https://github.com/syswonder/robonix-agent-kit)**（与本插件共享 `~/.config/robonix-dsh/connection.json` 目标配置）。
 

@@ -467,7 +467,7 @@ def robot(action, config, cli, root):
             return dict(ok=True, report=parsed, output=json.dumps(parsed, indent=2)[:LIMIT])
         if "unrecognized subcommand 'doctor'" in (err + out):
             probe = env_probe(config)
-            probe["note"] = "rbnx doctor requires Robonix 1.2+; returned env.probe diagnostics"
+            probe["note"] = "rbnx doctor requires recent Robonix; returned env.probe diagnostics"
             return probe
         fallback = run([cli, "doctor"], cwd, timeout=30)
         return fallback
