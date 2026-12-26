@@ -2,7 +2,7 @@
   "name": "dsh-robonix-plugin",
   "version": "0.2.0",
   "type": "module",
-  "description": "Robonix workbench plugin for DeepSeek Harness Desktop (real robots, live Atlas/Scribe debugging, package development, and built-in EmbodiedOSWorld Filament GPU simulation)",
+  "description": "Robonix workbench plugin for DeepSeek Harness Desktop (real robots, live Atlas/Scribe debugging, package development, and built-in MuJoCo + Filament GPU simulation & visual skill development)",
   "license": "MulanPSL-2.0",
   "repository": "github:syswonder/dsh-robonix-plugin",
   "engines": {
