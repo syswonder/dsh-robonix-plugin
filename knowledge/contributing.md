@@ -1,9 +1,16 @@
-# Contributing from a DSH conversation
+# Contributing to Robonix
 
-Use the current checkout's AGENTS.md, CONTRIBUTING.md, component README and CI as the source of truth. This guide summarizes syswonder/robonix (edc3e8a8) and syswonder/robonix-client (b8c4eed). Confirm that the user selected the right repo and working tree. A remote plugin workspace can differ from the local DSH directory. Do not run a package build as a substitute for building the core or Client.
+Use the active checkout's `AGENTS.md`, `CONTRIBUTING.md`, component `README.md`, and CI workflows as the source of truth. This guide covers `syswonder/robonix` (`dev` branch, 1.2 monorepo layout: `system/`, `tools/`, `capabilities/`, `pylib/`, `primitives/`, `services/`, `skills/`, `robots/`) and `syswonder/robonix-client` (`main` branch).
 
-1. Use DSH code tools to inspect the Git root, branch, upstream and local changes. Preserve existing work. Start a focused branch from the verified upstream base. Reproduce the report with a small failing test, capture the revision and failure and remove sensitive data from logs.
-2. For Robonix target dev. Read the owning crate's README and trace the failing contract across producer and consumer. Keep public names and wire compatibility. Use Rust 2024, rustfmt, clippy with warnings denied, snake_case functions and CamelCase types. Python uses four spaces. Name contracts <interface>.v1.toml. Add MulanPSL-2.0 SPDX headers to new original source files after any shebang. Run focused tests, make build, make check and cargo test --workspace --all-targets. For cross-process changes, run the real stack and record the provider, contract and plan. For Python services include a package-level smoke test.
-3. For robonix-client target main. Reproduce against a selected test deployment. In a project virtualenv install with .venv/bin/python -m pip install -e '.[audio]' if needed. Check Python tests. For frontend changes build and run the visual suite in frontend. Check reconnect, cancellation, errors and light/dark states. Keep before/after screenshots for UI fixes. Do not connect to hardware or expose tokens, voice data or user messages.
-4. Review staged, unstaged and untracked files, generated bindings, compatibility and rollback. Record failing-before and passing-after commands, scopes and skips honestly. Use Conventional Commits in imperative mood. A human contributor reviews and accepts responsibility. Never assign an agent authorship, signoff or review. Follow the current contribution guide for Assisted-by: AGENT_NAME:MODEL_VERSION [TOOL ...] disclosure. Do not fabricate an identity.
-5. Use robonix_contribute stage pr to draft. Treat validation and review flags as user-supplied evidence, never as proof or authorization. Resolve missing items. Check the repo's PR template and base, issue references and diff. Use the user's authorized Git and GitHub tools to commit, push a topic branch and open the PR only when requested. Verify its URL, head SHA, base and CI. No automatic publication, merge, force push or release.
+1. Inspect the Git root, branch, upstream, and local changes before editing. Preserve existing work. Reproduce bugs with a minimal failing test and capture exact error output without secrets.
+2. For `syswonder/robonix` (`dev`):
+   - Trace failing contracts across producer and consumer in `capabilities/{primitive,service,system}/` and `capabilities/lib/`.
+   - Use Rust 2024, `rustfmt`, `clippy` with warnings denied, `snake_case` functions, `CamelCase` types, and 4-space Python indentation.
+   - Add `MulanPSL-2.0` SPDX headers to new original source files (after any shebang).
+   - Run focused crate/package tests plus `make build`, `make check`, and `cargo test --workspace --all-targets`.
+   - For package/skill/service changes, verify `rbnx validate`, `rbnx build -p <pkg>`, unit tests (`pytest`/`unittest`), and live Atlas registration (`rbnx inspect` / `rbnx tools` / `rbnx logs`).
+3. For `syswonder/robonix-client` (`main`):
+   - Run Python unit tests (`pytest` / `unittest`) and frontend build + unit/visual checks (`cd frontend && npm run build`).
+   - Verify desktop and mobile viewports, dark/light themes, reconnection, and cancellation without leaking tokens or voice data.
+4. Review staged, unstaged, and untracked files, generated bindings, compatibility, and rollback impact. Use Conventional Commits in imperative mood. A human contributor reviews and accepts responsibility for every commit and PR.
+5. Use `robonix_contribute` (`stage: "pr"`) to assemble a structured PR draft with verified evidence. Never auto-publish, force-push, or merge without explicit user approval.

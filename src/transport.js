@@ -8,9 +8,49 @@ import { createHash, randomUUID } from 'node:crypto'
 
 const dir = join(homedir(), '.config', 'robonix-dsh')
 const file = join(dir,'connection.json')
-const defaults = { mode:'ssh',distro:'',host:'',user:'',port:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',agentWrite:false }
-export const actions = ['dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop','scene.list','scene.save','scene.read','scene.delete','sim.place','connect','sim.catalog','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame','runtime.status','runtime.start','runtime.stop','runtime.logs','project.start','project.stop','project.status','project.logs','project.list','runtime.build','project.validate','project.new','project.test','project.build','project.codegen']
-const readOnly = new Set(['dev.list','dev.read','dev.inspect','scene.list','scene.read','project.status','project.logs','project.list','connect','sim.catalog','sim.status','sim.frame','runtime.status','runtime.logs'])
+const profilesFile = join(dir,'profiles.json')
+const defaults = { mode:'ssh',distro:'',host:'',user:'',port:'',project:'',rbnx:'rbnx',manifest:'robonix_manifest.yaml',simPython:'',package:'',codegen_scope:'',robonix_home:'',atlas:'',clientUrl:'',agentWrite:false }
+export const actions = [
+ 'env.probe',
+ 'robot.doctor','robot.inspect','robot.caps','robot.tools','robot.contracts','robot.describe','robot.channels','robot.logs','robot.ask',
+ 'dev.list','dev.inspect','dev.create','dev.read','dev.write','dev.patch','dev.build','dev.run','dev.stop',
+ 'scene.list','scene.save','scene.read','scene.delete',
+ 'sim.place','connect','sim.catalog','sim.status','sim.start','sim.stop','sim.goal','sim.reset','sim.pause','sim.resume','sim.frame',
+ 'runtime.status','runtime.start','runtime.stop','runtime.logs','runtime.build',
+ 'project.start','project.stop','project.status','project.logs','project.list','project.validate','project.new','project.test','project.build','project.codegen'
+]
+const readOnly = new Set([
+ 'env.probe',
+ 'robot.doctor','robot.inspect','robot.caps','robot.tools','robot.contracts','robot.describe','robot.channels','robot.logs',
+ 'dev.list','dev.read','dev.inspect',
+ 'scene.list','scene.read',
+ 'project.status','project.logs','project.list','project.validate',
+ 'connect','sim.catalog','sim.status','sim.frame',
+ 'runtime.status','runtime.logs'
+])
+
+function validateAtlas(raw){
+ const v=String(raw||'').trim().replace(/^https?:\/\//,'').replace(/\/+$/,'')
+ if(!v)return ''
+ if(v.length>260||/[\s\x00-\x1f]/.test(v))throw Error('Invalid Atlas endpoint')
+ const idx=v.lastIndexOf(':')
+ if(idx<=0)throw Error('Atlas endpoint must be host:port (e.g. localhost:50051)')
+ const port=v.slice(idx+1)
+ if(!/^[1-9][0-9]{0,4}$/.test(port)||Number(port)>65535)throw Error('Atlas port must be between 1 and 65535')
+ const host=v.slice(0,idx).replace(/^\[|\]$/g,'')
+ if(!isIP(host)&&(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,252}$/.test(host)||/^[0-9.]+$/.test(host)))throw Error('Invalid Atlas host')
+ return v
+}
+
+function validateClientUrl(raw){
+ const v=String(raw||'').trim().replace(/\/+$/,'')
+ if(!v)return ''
+ let parsed
+ try{parsed=new URL(v)}catch{throw Error('Invalid Client URL')}
+ if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password)throw Error('Client URL must be http:// or https:// without credentials')
+ return parsed.origin
+}
+
 export function normalize(input) {
  const cfg={...defaults}
  for(const k of Object.keys(defaults)){
@@ -29,15 +69,36 @@ export function normalize(input) {
   if(cfg.mode==='wsl'&&cfg.distro&&!/^[A-Za-z0-9_][A-Za-z0-9_. -]{0,127}$/.test(cfg.distro))throw Error('Invalid WSL distribution')
  }
  if(cfg.mode!=='wsl')cfg.distro=''
+ if(cfg.atlas)cfg.atlas=validateAtlas(cfg.atlas)
+ if(cfg.clientUrl)cfg.clientUrl=validateClientUrl(cfg.clientUrl)
  return cfg
 }
-function load(){
+export function loadConfig(){
  try{return normalize(JSON.parse(readFileSync(file,'utf8')))}
  catch(e){if(e.code==='ENOENT')return {...defaults};throw e}
 }
+function loadProfiles(){
+ try{
+  const parsed=JSON.parse(readFileSync(profilesFile,'utf8'))
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {}
+  const out={}
+  for(const [name,raw] of Object.entries(parsed)){
+   if(typeof name==='string'&&/^[\w .:-]{1,48}$/.test(name)){
+    try{out[name]=normalize(raw)}catch{}
+   }
+  }
+  return out
+ }catch(e){if(e.code==='ENOENT')return {};throw e}
+}
+function saveProfiles(map){
+ mkdirSync(dir,{recursive:true,mode:0o700})
+ const tmp=profilesFile+'.'+randomUUID()
+ writeFileSync(tmp,JSON.stringify(map,null,2),{mode:0o600})
+ renameSync(tmp,profilesFile)
+}
 export function request(cfg,action,args={},agent=false){
  if(!actions.includes(action)) throw Error('Unknown action')
- if(!cfg.host&&!['local','wsl'].includes(cfg.mode)) throw Error('Choose a development environment in Settings first')
+ if(!cfg.host&&!['local','wsl'].includes(cfg.mode)) throw Error('Choose a development environment in Target settings first')
  if(agent && !readOnly.has(action)&&!cfg.agentWrite)throw Error('Enable agent writes in Robonix Settings.')
  if(action.startsWith('dev.')){
    const data={rbnx:cfg.rbnx,robonix_home:cfg.robonix_home,simPython:cfg.simPython}
@@ -60,12 +121,42 @@ export function request(cfg,action,args={},agent=false){
    if(typeof args[key]!=='string'||args[key].length>300||!/^\w[\w./-]*$/.test(args[key])||args[key].split('/').includes('..'))throw Error('Invalid path')
    data[key]=args[key]
  }
+ if(args.atlas!==undefined&&args.atlas!=='')data.atlas=validateAtlas(args.atlas)
  delete data.mode
  delete data.distro
  delete data.host
  delete data.user
  delete data.port
  delete data.agentWrite
+ delete data.clientUrl
+ if(action==='robot.contracts'&&args.prefix){
+   if(typeof args.prefix!=='string'||!/^[A-Za-z0-9_./-]{1,128}$/.test(args.prefix))throw Error('Invalid contract prefix')
+   data.prefix=args.prefix
+ }
+ if(action==='robot.describe'&&args.provider){
+   if(typeof args.provider!=='string'||!/^[A-Za-z0-9_./:-]{1,128}$/.test(args.provider))throw Error('Invalid provider id')
+   data.provider=args.provider
+ }
+ if(action==='robot.logs'){
+   if(args.listTags===true)data.listTags=true
+   if(args.tag){
+     if(typeof args.tag!=='string'||!/^[A-Za-z0-9_.:/-]{1,128}$/.test(args.tag))throw Error('Invalid log tag')
+     data.tag=args.tag
+   }
+   if(args.level){
+     if(!['debug','info','warn','error'].includes(String(args.level).toLowerCase()))throw Error('Invalid log level')
+     data.level=String(args.level).toLowerCase()
+   }
+   if(args.logDir){
+     if(typeof args.logDir!=='string'||args.logDir.length>300||args.logDir.startsWith('/')||args.logDir.split('/').includes('..'))throw Error('Invalid log directory')
+     data.logDir=args.logDir
+   }
+ }
+ if(action==='robot.ask'){
+   const prompt=typeof args.prompt==='string'?args.prompt.trim():''
+   if(!prompt||prompt.length>4096)throw Error('Prompt must be 1–4096 characters')
+   data.prompt=prompt
+ }
  if((action==='sim.start'||action==='sim.frame')&&typeof args.fast==='boolean')data.fast=args.fast
  if(action==='sim.frame'&&typeof args.camera==='string')data.camera=args.camera
  if(action==='sim.place'){
@@ -146,7 +237,7 @@ function startWorker(cfg,reader,options={}){
  const [file,...args]=workerCommand(cfg,reader)
  if(cfg.mode==='local'||cfg.mode==='wsl'){
   const env={}
-  for(const key of ['HOME','PATH','USER','LOGNAME','LANG','LC_ALL','TMPDIR','SystemRoot','USERPROFILE','LOCALAPPDATA','TEMP','TMP','SystemDrive','XDG_RUNTIME_DIR','DISPLAY','WAYLAND_DISPLAY','CUDA_VISIBLE_DEVICES']){
+  for(const key of ['HOME','PATH','USER','LOGNAME','LANG','LC_ALL','TMPDIR','SystemRoot','USERPROFILE','LOCALAPPDATA','TEMP','TMP','SystemDrive','XDG_RUNTIME_DIR','DISPLAY','WAYLAND_DISPLAY','CUDA_VISIBLE_DEVICES','ROBONIX_ATLAS','ROBONIX_HOME']){
    if(process.env[key]!==undefined)env[key]=process.env[key]
   }
   options={...options,env,cwd:homedir(),windowsHide:true}
@@ -235,7 +326,7 @@ function runWorker(cfg,script,timeout,signal){
   child.stdin.end(script)
  })
 }
-export async function call(action,args={},agent=false,signal){
+export async function call(action,args={},agent=false,signal,configOverride=null){
  try{
   if(action==='config.save'&&!agent){
    const cfg=normalize(args)
@@ -246,8 +337,28 @@ export async function call(action,args={},agent=false,signal){
    stream?.close()
    return {ok:true,config:cfg,output:'Saved'}
   }
-  const cfg=load()
-  if(action==='config.get'&&!agent)return {ok:true,config:cfg,platform:process.platform}
+  if(action==='profile.list'&&!agent){
+   return {ok:true,profiles:loadProfiles()}
+  }
+  if(action==='profile.save'&&!agent){
+   const name=String(args.name||'').trim()
+   if(!/^[\w .:-]{1,48}$/.test(name))throw Error('Invalid profile name')
+   const cfg=normalize(args.config||args)
+   workerCommand(cfg)
+   const profiles=loadProfiles()
+   profiles[name]=cfg
+   saveProfiles(profiles)
+   return {ok:true,profiles,name,config:cfg,output:'Saved profile '+name}
+  }
+  if(action==='profile.delete'&&!agent){
+   const name=String(args.name||'').trim()
+   const profiles=loadProfiles()
+   delete profiles[name]
+   saveProfiles(profiles)
+   return {ok:true,profiles,output:'Deleted profile '+name}
+  }
+  const cfg=configOverride?normalize(configOverride):loadConfig()
+  if(action==='config.get'&&!agent)return {ok:true,config:cfg,profiles:loadProfiles(),platform:process.platform}
   const scenes=join(dir,'scenes')
   if(action.startsWith('scene.')){
    request(cfg,action,args,agent)
@@ -261,7 +372,8 @@ export async function call(action,args={},agent=false,signal){
   const data=request(cfg,action,args,agent)
   if(action==='sim.frame'&&!agent)return await nextFrame(cfg,data.camera,args.fly,args.drive,data.fast)
   if(action==='sim.stop')stream?.close()
-  const result=await runWorker(cfg,script(action,data),action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:90000,signal)
+  const timeout=action.startsWith('project.')||action==='dev.build'||action==='runtime.build'?600000:action==='robot.ask'?130000:90000
+  const result=await runWorker(cfg,script(action,data),timeout,signal)
   if(action==='connect')result.mode=cfg.mode
   return result
  }catch(e){return {ok:false,error:e.message}}

@@ -1,22 +1,29 @@
 {
   "name": "dsh-robonix-plugin",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Robonix remote development and interactive MuJoCo simulation for DeepSeek Harness",
+  "description": "Official Robonix 1.2 IDE development environment for DeepSeek Harness plus universal MCP server and skills for Codex, Claude Code, Antigravity, Qoder, Trae, and Cursor",
   "license": "MulanPSL-2.0",
   "repository": "github:syswonder/dsh-robonix-plugin",
   "engines": {
-    "dsh": "0.3.0-rc.4"
+    "dsh": ">=0.3.0-rc.4 <0.4.0"
   },
   "main": "./src/index.js",
+  "bin": {
+    "robonix-mcp": "./bin/robonix-mcp.js",
+    "robonix-agent": "./bin/robonix-agent.js"
+  },
   "exports": {
     ".": "./src/index.js",
     "./client": "./client.js",
+    "./mcp": "./bin/robonix-mcp.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "bin",
     "src",
     "remote/*.py",
+    "skills",
     "client.js",
     "cordis.patch.yml",
     "assets/icon.svg",

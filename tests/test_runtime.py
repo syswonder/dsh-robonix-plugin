@@ -124,3 +124,55 @@ class RuntimeTest(unittest.TestCase):
         self.assertFalse(self.call("runtime.status")["running"])
         self.assertTrue(self.call("project.stop", package=".")["ok"])
         self.assertFalse(self.call("project.status", package=".")["running"])
+
+    def test_env_probe_and_robot_diagnostics(self):
+        probe = self.call("env.probe")
+        self.assertTrue(probe["ok"])
+        self.assertEqual(probe["rbnx"], str(self.cli))
+        self.assertIn(str(self.root), probe["detectedProjects"])
+
+        # Stub rbnx returning structured JSON for inspect/caps/tools/doctor
+        self.cli.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            '  doctor) echo \'{"ok":true,"checks":[]}\' ;;\n'
+            '  inspect) echo \'{"providers":[{"id":"cam","state":"ACTIVE"}]}\' ;;\n'
+            '  tools) echo \'[{"name":"nav.go"}]\' ;;\n'
+            '  *) printf "%s\\n" "$@" ;;\n'
+            'esac\n'
+        )
+        self.cli.chmod(0o700)
+
+        doc = self.call("robot.doctor")
+        self.assertTrue(doc["ok"])
+        self.assertEqual(doc["report"]["ok"], True)
+
+        insp = self.call("robot.inspect", atlas="192.168.1.50:50051")
+        self.assertTrue(insp["ok"])
+        self.assertEqual(insp["atlas"], "192.168.1.50:50051")
+        self.assertEqual(insp["state"]["providers"][0]["id"], "cam")
+
+        tools = self.call("robot.tools", atlas="192.168.1.50:50051")
+        self.assertTrue(tools["ok"])
+        self.assertEqual(tools["tools"][0]["name"], "nav.go")
+
+        contracts = self.call("robot.contracts", atlas="10.0.0.2:50051", prefix="robonix/primitive/")
+        self.assertTrue(contracts["ok"])
+        self.assertEqual(contracts["output"].splitlines(),
+                         ["contracts", "--server", "10.0.0.2:50051", "-p", "robonix/primitive/"])
+
+        desc = self.call("robot.describe", atlas="10.0.0.2:50051", provider="cam")
+        self.assertEqual(desc["output"].splitlines(),
+                         ["describe", "--server", "10.0.0.2:50051", "--provider", "cam"])
+
+        logs = self.call("robot.logs", tag="pilot", level="warn")
+        self.assertTrue(logs["ok"])
+        self.assertIn("-t", logs["output"].splitlines())
+        self.assertIn("pilot", logs["output"].splitlines())
+        self.assertIn("-l", logs["output"].splitlines())
+        self.assertIn("warn", logs["output"].splitlines())
+
+        ask = self.call("robot.ask", prompt="report battery", atlas="10.0.0.2:50051")
+        self.assertTrue(ask["ok"])
+        self.assertEqual(ask["output"].splitlines(), ["ask", "report battery"])
+

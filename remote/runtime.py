@@ -3,9 +3,11 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -39,12 +41,155 @@ def read_log(path):
         return tail(stream)
 
 
-def run(args, cwd):
+def run(args, cwd, env=None, timeout=None):
     with tempfile.TemporaryFile() as stream:
         result = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL,
-                                stdout=stream, stderr=subprocess.STDOUT)
+                                stdout=stream, stderr=subprocess.STDOUT,
+                                env=env, timeout=timeout)
         return dict(ok=result.returncode == 0, output=tail(stream),
-                    error=f"{args[1]} exited {result.returncode}" if result.returncode else "")
+                    error=f"{args[1] if len(args) > 1 else args[0]} exited {result.returncode}" if result.returncode else "")
+
+
+def run_capture(args, cwd=None, env=None, timeout=15):
+    try:
+        proc = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, env=env, timeout=timeout)
+        return proc.returncode, proc.stdout, proc.stderr
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return -1, "", str(exc)
+
+
+def find_rbnx(configured="rbnx", robonix_home=""):
+    binary = os.path.expanduser(configured or "rbnx")
+    require(binary == "rbnx" or (os.path.isabs(binary) and Path(binary).name == "rbnx"),
+            "expected rbnx or an absolute path ending in /rbnx")
+    cli = shutil.which(binary)
+    if cli or binary != "rbnx":
+        return cli
+    candidates = [
+        Path.home() / ".cargo" / "bin" / "rbnx",
+        Path.home() / ".local" / "bin" / "rbnx",
+        Path("/usr/local/bin/rbnx"),
+        Path("/opt/homebrew/bin/rbnx"),
+    ]
+    if robonix_home:
+        candidates.insert(0, Path(robonix_home).expanduser() / "bin" / "rbnx")
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def parse_atlas(value):
+    text = str(value or "").strip()
+    if not text:
+        text = os.environ.get("ROBONIX_ATLAS", "").strip() or "localhost:50051"
+    if text.startswith("http://"):
+        text = text[7:]
+    elif text.startswith("https://"):
+        text = text[8:]
+    text = text.rstrip("/")
+    require(len(text) <= 260 and not re.search(r"[\s\x00-\x1f]", text), "invalid atlas endpoint")
+    return text
+
+
+def probe_tcp(endpoint, timeout=1.5):
+    host, sep, port_str = endpoint.rpartition(":")
+    if not sep or not port_str.isdigit():
+        return False
+    host = host.strip("[]") or "127.0.0.1"
+    try:
+        with socket.create_connection((host, int(port_str)), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def read_robonix_config(robonix_home=""):
+    home = Path(robonix_home).expanduser() if robonix_home else Path.home() / ".robonix"
+    info = dict(home=str(home) if home.is_dir() else "", source_path="", atlas="")
+    cfg_file = home / "config.yaml"
+    if cfg_file.is_file():
+        try:
+            text = cfg_file.read_text(errors="replace")
+            m = re.search(r"^\s*robonix_source_path\s*:\s*['\"]?([^'\"\n#]+)", text, re.M)
+            if m:
+                info["source_path"] = m.group(1).strip()
+            m2 = re.search(r"^\s*atlas(?:_endpoint)?\s*:\s*['\"]?([^'\"\n#]+)", text, re.M)
+            if m2:
+                info["atlas"] = m2.group(1).strip()
+        except OSError:
+            pass
+    return info
+
+
+def env_probe(config):
+    rbnx_home = config.get("robonix_home") or ""
+    rbnx_cfg = read_robonix_config(rbnx_home)
+    cli = find_rbnx(config.get("rbnx") or "rbnx", rbnx_home)
+    rbnx_version = ""
+    if cli:
+        code, out, err = run_capture([cli, "--version"], timeout=5)
+        if code == 0:
+            rbnx_version = (out or err).strip().splitlines()[0] if (out or err).strip() else ""
+    ros_distros = []
+    ros_root = Path("/opt/ros")
+    if ros_root.is_dir():
+        ros_distros = sorted(p.name for p in ros_root.iterdir() if p.is_dir())
+    projects = []
+    seen = set()
+
+    def maybe_add(path):
+        p = Path(path).expanduser()
+        if not p.is_dir():
+            return
+        resolved = str(p.resolve())
+        if resolved in seen:
+            return
+        markers = [p / "robonix_manifest.yaml", p / "package_manifest.yaml", p / "capabilities", p / "robots"]
+        if any(m.exists() for m in markers):
+            seen.add(resolved)
+            projects.append(resolved)
+
+    if config.get("project"):
+        maybe_add(config["project"])
+    if rbnx_cfg["source_path"]:
+        maybe_add(rbnx_cfg["source_path"])
+    for base in (Path.home() / "robonix", Path.home() / "Code", Path.home() / "robonix-mig"):
+        if base.is_dir():
+            maybe_add(base)
+            try:
+                for child in sorted(base.iterdir())[:24]:
+                    if child.is_dir() and not child.name.startswith("."):
+                        maybe_add(child)
+            except OSError:
+                pass
+    atlas = parse_atlas(config.get("atlas") or rbnx_cfg["atlas"] or "localhost:50051")
+    atlas_ok = probe_tcp(atlas)
+    summary_parts = [socket.gethostname(), platform.system().lower() + "/" + platform.machine()]
+    if rbnx_version:
+        summary_parts.append(rbnx_version)
+    elif cli:
+        summary_parts.append("rbnx found")
+    else:
+        summary_parts.append("rbnx not found")
+    summary_parts.append(f"atlas {atlas} ({'online' if atlas_ok else 'offline'})")
+    return dict(
+        ok=True,
+        hostname=socket.gethostname(),
+        platform=platform.platform(),
+        arch=platform.machine(),
+        rbnx=cli or "",
+        rbnxVersion=rbnx_version,
+        robonixHome=rbnx_cfg["home"],
+        sourcePath=rbnx_cfg["source_path"],
+        rosDistros=ros_distros,
+        atlas=atlas,
+        atlasReachable=atlas_ok,
+        detectedProjects=projects[:12],
+        output=" · ".join(summary_parts),
+    )
 
 
 def source_info(root):
@@ -69,7 +214,7 @@ def source_info(root):
 
 def inventory(root):
     info = source_info(root)
-    skip = {"node_modules", "target", "__pycache__", "rbnx-build", "rbnx-boot", "venv"}
+    skip = {"node_modules", "target", "__pycache__", "rbnx-build", "rbnx-boot", "venv", ".venv"}
     pending, manifests, packages = [root], [], []
     remaining = 50000
     truncated = False
@@ -104,7 +249,7 @@ def inventory(root):
                 truncated=truncated)
 
 
-def package_process(action, pkg, cli, root):
+def package_process(action, pkg, cli, root, atlas=""):
     directory = pkg / "rbnx-boot"
     private = directory / ".dsh-package"
     for path in (directory, private):
@@ -135,8 +280,11 @@ def package_process(action, pkg, cli, root):
             return dict(result, ok=False, error="Package still running. Check logs.")
         require(action == "project.start", "unknown package action")
         require((pkg / "package_manifest.yaml").is_file(), "missing package manifest")
+        env = dict(os.environ)
+        if atlas:
+            env["ROBONIX_ATLAS"] = atlas
         with log.open("wb") as stream:
-            child = subprocess.Popen([cli, "start", "-p", pkg], cwd=root,
+            child = subprocess.Popen([cli, "start", "-p", pkg], cwd=root, env=env,
                                      stdin=subprocess.DEVNULL, stdout=stream,
                                      stderr=subprocess.STDOUT, start_new_session=True)
         ticket = dict(pid=child.pid, ticks=ticks(child.pid), manifest=str(pkg), cli=cli)
@@ -151,6 +299,16 @@ def package_process(action, pkg, cli, root):
                     output=read_log(log))
 
 
+def find_pytest_command(pkg, root):
+    for candidate in (pkg / ".venv" / "bin" / "pytest", root / ".venv" / "bin" / "pytest"):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return [str(candidate), "-q", "tests"]
+    code, _, _ = run_capture([sys.executable, "-m", "pytest", "--version"], cwd=pkg, timeout=5)
+    if code == 0:
+        return [sys.executable, "-m", "pytest", "-q", "tests"]
+    return None
+
+
 def project(action, config, cli, root):
     if action == "project.new":
         name, kind = config["name"], config.get("kind", "service")
@@ -163,7 +321,8 @@ def project(action, config, cli, root):
     require(pkg.is_dir(), "missing package directory")
     if action in ("project.start", "project.status", "project.stop", "project.logs"):
         require(config.get("package"), "select a package first")
-        return package_process(action, pkg, cli, root)
+        atlas = parse_atlas(config.get("atlas")) if config.get("atlas") else ""
+        return package_process(action, pkg, cli, root, atlas=atlas)
     if action == "project.build":
         if not config.get("package") and not (root / "package_manifest.yaml").exists():
             manifest = deployment(root, config)
@@ -189,7 +348,13 @@ def project(action, config, cli, root):
             return dict(ok=False, output=result["output"], error="No tests/ directory")
         tests = run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], pkg)
         if "Ran 0 tests in " in tests["output"]:
-            tests.update(ok=False, error="No tests discovered")
+            pytest_cmd = find_pytest_command(pkg, root)
+            if pytest_cmd:
+                tests = run(pytest_cmd, pkg)
+                if "no tests ran" in tests["output"].lower():
+                    tests.update(ok=False, error="No tests discovered")
+            else:
+                tests.update(ok=False, error="No tests discovered")
         tests["output"] = (result["output"] + "\n" + tests["output"])[-LIMIT:]
         return tests
     return result
@@ -282,25 +447,146 @@ def runtime(action, config, cli, root):
         return dict(stopped, **result, ok=False, error="Boot process still running. Check logs.")
 
 
+def try_json(text):
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+def robot(action, config, cli, root):
+    cwd = root if root else Path.home()
+    atlas = parse_atlas(config.get("atlas"))
+    if action == "robot.doctor":
+        code, out, err = run_capture([cli, "doctor", "--json"], cwd=cwd, timeout=30)
+        parsed = try_json(out)
+        if code == 0 and parsed is not None:
+            return dict(ok=True, report=parsed, output=json.dumps(parsed, indent=2)[:LIMIT])
+        if "unrecognized subcommand 'doctor'" in (err + out):
+            probe = env_probe(config)
+            probe["note"] = "rbnx doctor requires Robonix 1.2+; returned env.probe diagnostics"
+            return probe
+        fallback = run([cli, "doctor"], cwd, timeout=30)
+        return fallback
+    if action == "robot.inspect":
+        code, out, err = run_capture([cli, "inspect", "--server", atlas], cwd=cwd, timeout=15)
+        parsed = try_json(out)
+        if code == 0 and parsed is not None:
+            return dict(ok=True, atlas=atlas, state=parsed, output=json.dumps(parsed, indent=2)[:LIMIT])
+        code2, out2, err2 = run_capture([cli, "caps", "--server", atlas, "--json"], cwd=cwd, timeout=15)
+        parsed2 = try_json(out2)
+        if code2 == 0 and parsed2 is not None:
+            return dict(ok=True, atlas=atlas, state=parsed2, output=json.dumps(parsed2, indent=2)[:LIMIT])
+        msg = (err or out or err2 or out2 or f"Cannot reach Atlas at {atlas}").strip()
+        return dict(ok=False, atlas=atlas, error=msg[:1000], output=msg[:LIMIT])
+    if action == "robot.caps":
+        code, out, err = run_capture([cli, "caps", "--server", atlas, "--json"], cwd=cwd, timeout=15)
+        parsed = try_json(out)
+        if code == 0 and parsed is not None:
+            return dict(ok=True, atlas=atlas, caps=parsed, output=json.dumps(parsed, indent=2)[:LIMIT])
+        res = run([cli, "caps", "--server", atlas, "-v"], cwd, timeout=15)
+        res["atlas"] = atlas
+        return res
+    if action == "robot.tools":
+        code, out, err = run_capture([cli, "tools", "--server", atlas, "--json"], cwd=cwd, timeout=15)
+        parsed = try_json(out)
+        if code == 0 and parsed is not None:
+            return dict(ok=True, atlas=atlas, tools=parsed, output=json.dumps(parsed, indent=2)[:LIMIT])
+        res = run([cli, "tools", "--server", atlas], cwd, timeout=15)
+        res["atlas"] = atlas
+        return res
+    if action == "robot.contracts":
+        cmd = [cli, "contracts", "--server", atlas]
+        prefix = str(config.get("prefix") or "").strip()
+        if prefix:
+            require(re.fullmatch(r"[A-Za-z0-9_./-]{1,128}", prefix), "invalid contract prefix")
+            cmd.extend(["-p", prefix])
+        res = run(cmd, cwd, timeout=15)
+        res["atlas"] = atlas
+        return res
+    if action == "robot.describe":
+        cmd = [cli, "describe", "--server", atlas]
+        provider = str(config.get("provider") or "").strip()
+        if provider:
+            require(re.fullmatch(r"[A-Za-z0-9_./:-]{1,128}", provider), "invalid provider id")
+            cmd.extend(["--provider", provider])
+        res = run(cmd, cwd, timeout=15)
+        res["atlas"] = atlas
+        return res
+    if action == "robot.channels":
+        res = run([cli, "channels", "--server", atlas], cwd, timeout=15)
+        res["atlas"] = atlas
+        return res
+    if action == "robot.logs":
+        log_dir = None
+        if config.get("logDir"):
+            require(root is not None, "project must be set to use relative logDir")
+            log_dir = inside(root, config["logDir"])
+        elif root is not None:
+            manifest_rel = config.get("manifest") or "robonix_manifest.yaml"
+            candidate_manifest = root / Path(manifest_rel)
+            if candidate_manifest.is_file():
+                log_dir = candidate_manifest.parent / "rbnx-boot" / "logs"
+            else:
+                log_dir = root / "rbnx-boot" / "logs"
+        cmd = [cli, "logs"]
+        if log_dir is not None:
+            cmd.extend(["-d", str(log_dir)])
+        if config.get("listTags"):
+            cmd.append("--list-tags")
+        else:
+            tag = str(config.get("tag") or "").strip()
+            if tag:
+                require(re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", tag), "invalid log tag")
+                cmd.extend(["-t", tag])
+            level = str(config.get("level") or "").strip().lower()
+            if level:
+                require(level in ("debug", "info", "warn", "error"), "invalid log level")
+                cmd.extend(["-l", level])
+        res = run(cmd, cwd, timeout=20)
+        if log_dir is not None:
+            res["logDir"] = str(log_dir)
+        return res
+    if action == "robot.ask":
+        prompt = str(config.get("prompt") or "").strip()
+        require(1 <= len(prompt) <= 4096, "prompt must be 1-4096 characters")
+        env = dict(os.environ)
+        env["ROBONIX_ATLAS"] = atlas
+        res = run([cli, "ask", prompt], cwd, env=env, timeout=120)
+        res["atlas"] = atlas
+        return res
+    raise ValueError("unknown robot action")
+
+
 def dispatch(action, config):
-    root = Path(config["project"]).expanduser()
-    require(root.is_absolute() and root.is_dir(), "project must be an existing absolute directory")
-    root = root.resolve()
+    if action == "env.probe":
+        return env_probe(config)
+    root = None
+    if config.get("project"):
+        candidate = Path(config["project"]).expanduser()
+        require(candidate.is_absolute() and candidate.is_dir(), "project must be an existing absolute directory")
+        root = candidate.resolve()
+    elif not action.startswith("robot."):
+        raise ValueError("project must be an existing absolute directory")
+
     if action in {"project.start", "project.stop", "runtime.start", "runtime.stop"}:
         require(sys.platform == "linux", "Process management requires Linux. Choose a Linux host in Settings.")
     if action == "project.list":
         return inventory(root)
-    binary = os.path.expanduser(config.get("rbnx") or "rbnx")
-    require(binary == "rbnx" or (os.path.isabs(binary) and Path(binary).name == "rbnx"),
-            "expected rbnx or an absolute path ending in /rbnx")
-    cli = shutil.which(binary)
+    cli = find_rbnx(config.get("rbnx") or "rbnx", config.get("robonix_home") or "")
     require(cli, "rbnx executable not found")
     os.environ["PATH"] = os.path.dirname(cli) + os.pathsep + os.environ.get("PATH", "")
-    os.environ["RBNX_INVOCATION_CWD"] = str(root)
+    if root is not None:
+        os.environ["RBNX_INVOCATION_CWD"] = str(root)
     if config.get("robonix_home"):
         home = Path(config["robonix_home"]).expanduser()
         require(home.is_absolute() and home.is_dir(), "invalid robonix_home")
         os.environ["ROBONIX_HOME"] = str(home)
+    if action.startswith("robot."):
+        return robot(action, config, cli, root)
     handler = project if action.startswith("project.") else runtime
     return handler(action, config, cli, root)
 

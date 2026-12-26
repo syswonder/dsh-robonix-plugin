@@ -45,7 +45,7 @@ function apply(ctx){
  ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id,order:5,label:()=>'Robonix'},Icon))
  ctx.effect(()=>ctx.sidebarRightTabs.register({
    id,kind:id,multiple:false,priority:'extension',title:()=>'Robonix',
-   guide:[{id:'open',order:12,title:()=>'Robonix',description:()=>/^zh/i.test(document.documentElement.lang)?'仿真、机器人任务与部署管理':'Simulate robots, send tasks and manage deployments',icon:Icon}]
+   guide:[{id:'open',order:12,title:()=>'Robonix',description:()=>/^zh/i.test(document.documentElement.lang)?'技能开发、真机/Atlas 调试与仿真预览':'Develop skills, debug live robots via Atlas, and preview simulation',icon:Icon}]
  }), 'robonix.tab')
  for(const [name,view] of [['sidebar.right.pane.tab',Panel],['sidebar.right.pane.tab.title',()=>h('span',{style:{display:'inline-flex',alignItems:'center',gap:6}},h(Icon),'Robonix')]]){
    ctx.effect(()=>ctx.slots.inject(name,()=>ctx.slots.register({name,key:id,inject:()=>({})},view)),name)

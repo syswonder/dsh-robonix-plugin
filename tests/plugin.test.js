@@ -23,7 +23,10 @@ test('agent and built-in skill register',()=>{
  const tools={}
  apply({inject:(keys,cb)=>{if(keys.includes('skills'))cb({skills:{register:v=>{skill=v}}})},tools:{register:t=>{tools[t.name]=t}}})
  assert.equal(skill.name,'robonix-dev')
- assert.equal(Object.keys(tools).length,8)
+ assert.equal(Object.keys(tools).length,9)
+ assert.ok(tools.robonix_robot.parameters.properties.action.enum.includes('robot.inspect'))
+ assert.ok(tools.robonix_robot.parameters.properties.action.enum.includes('robot.tools'))
+ assert.ok(tools.robonix_runtime.parameters.properties.action.enum.includes('env.probe'))
  assert.deepEqual(tools.robonix_client.parameters.properties.action.enum,['client.system'])
  assert.equal(tools.robonix_lesson,undefined)
  assert.ok(tools.robonix_sim.parameters.properties.action.enum.includes('sim.catalog'))

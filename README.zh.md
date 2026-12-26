@@ -1,74 +1,73 @@
-# dsh-robonix-plugin
+# Robonix 1.2 官方 AI 开发环境与通用 Agent 工具链（`dsh-robonix-plugin`）
 
-[English](README.md)
+[English](./README.md) · [多 Agent 接入指南（DSH / Codex / Claude Code / Antigravity / Qoder / Trae）](./docs/agents.md) · [上手教程](./docs/quickstart.md)
 
-这是一个用于开发 Robonix 项目的 DeepSeek Harness 插件。你可以让 DSH 查看接口、创建原语、服务或技能包，构建并测试代码。右侧面板用来切换机器人、查看运行日志和手动控制仿真。
+面向 **Robonix 1.2** 与开源创新激励计划的官方 IDE 级开发环境：既提供 **DeepSeek Harness (DSH)** 可视化插件面板，也内置零依赖标准 **MCP 服务（`robonix-mcp`）** 与通用 **Agent Skill（`robonix-dev`）**，让开发者直接用每天顺手的 **DSH、Codex、Claude Code、Antigravity、Qoder、Trae、Cursor** 高效开发技能、调试原语/服务与系统核心，并无缝对接**真机机器人**与**仿真环境**。
 
-例如，开发一个跨楼层配送功能时，可以先检查底盘原语能否提供速度控制，再调试导航服务，最后编写调度多个服务的技能。已有部署还可以通过 Robonix Client 进行文字和语音交互。
+---
 
-## 快速开始
+## 核心能力
 
-请从主分支安装开发版。已发布的旧安装包不含新的工作区工具。以下命令适用于已安装 Node.js、npm 和 DeepSeek Harness 的 Mac。
+- **真机与仿真一体化调试**：支持 **本机（Local）**、**WSL2**、**SSH 远程主机/真机**（如 Jetson Orin、工控机），直接输入任意运行中机器人的 **Atlas 地址（`<robot-ip>:50051`）** 即可实时排查。
+- **零门槛自动检测与多目标配置集**：一键 **自动检测（`env.probe`）** 自动发现 `rbnx`、`~/.robonix`、ROS 2、代码仓库和 Atlas 连通性；支持保存多个 **目标环境配置集**（如“实验室真机”“开发机仿真”“本机调试”），一键切换。
+- **单包热接入真机 Atlas**：按 `skills/`、`services/`、`primitives/` 分组管理功能包，一键完成 `校验`、`生成代码`、`构建`、`测试（自动适配 unittest / pytest）`，并通过 `ROBONIX_ATLAS` 将本地刚写的技能直接热挂载到运行中的真机 Atlas 进行验证，无需重启整机。
+- **Atlas 与 Scribe 全链路排障**：内置 `rbnx doctor --json` 环境诊断、`rbnx inspect` 在线节点与生命周期状态、`rbnx tools`（排查 Pilot 为什么看不到工具）、`rbnx contracts` 契约查询、`rbnx describe` 查看在线节点 `CAPABILITY.md`、`rbnx channels` 活跃通道，以及按 Tag / Level 过滤的 **Scribe 结构化日志**。
+- **主流 AI 编程工具全适配**：同一套底层引擎同时驱动 **DSH 桌面插件** 和标准 stdio **MCP Server**，一条命令即可接入 **Codex、Claude Code、Antigravity、Qoder、Trae、Cursor**。
+
+---
+
+## 快速开始 1：DeepSeek Harness Desktop 官方插件
+
+环境要求：**Node.js 22+** 与 **DeepSeek Harness Desktop `0.3.0-rc.4+`**（已在 `0.3.0-rc.5` 实测通过）。
 
 ```sh
 git clone https://github.com/syswonder/dsh-robonix-plugin.git
 cd dsh-robonix-plugin
-npm run build
-dest=$(mktemp -d "$HOME/robonix-plugin-XXXXXXXX")
-archive=$(npm pack --silent --pack-destination "$dest")
-DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$dest/$archive"
+node bin/robonix-agent.js setup dsh
 ```
 
-保留安装包，重启桌面端，点击侧栏 Robonix。在「设置 → 执行方式」选择开发环境并填写该环境中的项目目录。
+重启 DeepSeek Harness Desktop，从侧边栏或右侧面板 **+** 菜单打开 **Robonix**：
 
-- 同一台机器选「本机」。如果 DSH 服务已经运行在 WSL2 内，也选「本机」。macOS 可查看项目并运行兼容工具，托管进程的启停需要 Linux。
-- Windows 上的 DSH 选「WSL2」。在 PowerShell 运行 `wsl -l -v`，填写版本为 2 的发行版名，留空使用默认发行版。项目和工具填写发行版内的 Linux 路径，无需配置 SSH。
-- 远程主机选「SSH」，填写 IP 地址、主机名或别名。用户名和端口留空时沿用 SSH 配置。
+| 面板页签 | 核心用途 |
+| --- | --- |
+| **开发（Develop）** | 按 `skills/`、`services/`、`primitives/` 分组选择功能包，一键 `校验 / 生成代码 / 构建 / 测试 / 启动（热接入 Atlas）/ 停止 / 日志`；管理 `robonix_manifest.yaml` 整机部署与新建功能包。 |
+| **机器人（Robot）** | 连接任意真机或仿真 Atlas（`<robot-ip>:50051`），查看 **在线节点（ACTIVE/ERROR + 查看说明）**、**MCP 工具与通道**、**契约**、**Scribe 结构化日志**，以及通过 **`rbnx ask`** 或 **Robonix Client** 下发验证任务。 |
+| **仿真（Sim）** | 可选的 MuJoCo / EmbodiedOSWorld 实时相机预览、2D 导航地图、WASD/自由视角控制与场景库。 |
+| **连接（Target）** | 管理多个 **目标环境配置集**、切换 Local/SSH/WSL2、点击 **自动检测**、配置 **Atlas 地址** 与 **允许智能体写操作** 开关。 |
 
-展开「工具路径」配置命令行程序、运行时主目录和仿真解释器，点击「保存并连接」。右上角的环境按钮 可查看连接、重新连接或编辑地址。机器人 IP 和 Atlas 端口由「管理 → 客户端」中的 Robonix Client 配置。远端应预装 Robonix 工具链、执行器协议、仿真依赖和两种机器人资源，具体版本与目录见[环境要求](docs/quickstart.md)。创建工作区会配置场景、机器人描述、包和部署清单，不安装系统依赖。
+---
 
-日常开发可以直接请 DSH 列出当前项目的包、接口和部署清单。下方示例需要在所选开发环境中克隆本仓库，并将该仓库根目录设为项目目录。模板、运行脚本和机器人描述由项目提供，不随插件安装。仅对可信主机临时开启智能体写入。测试和技能代码以所选环境的当前账户运行。新建会话，输入以下任务。
+## 快速开始 2：一键接入 Codex / Claude Code / Antigravity / Qoder / Trae / Cursor
 
-> 用工作区工具从 kit 模板创建 first_guide，读取其中的 GUIDE.md 和目标列表。编写一个从街边带访客到二楼休息区的 Python 技能。检查电梯停稳、开门再进出，验证每段的实际位置。写一个电梯移动时禁止进梯的测试，构建并在 TIAGo 上执行，等结束后告诉我计划编号、上升高度和终点。
+```sh
+git clone https://github.com/syswonder/dsh-robonix-plugin.git
+cd dsh-robonix-plugin
 
-在管理页底部展开「工作区」，选择刚创建的工作区，查看技能源码，再选择 Go2 并点击「运行」。确认两次技能摘要一致。完成后关闭智能体写入。
+# 连接到真机或远程开发机（本机 Linux 开发去掉 --host，改用 --mode local）
+node bin/robonix-agent.js setup claude      --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+node bin/robonix-agent.js setup codex       --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+node bin/robonix-agent.js setup antigravity --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+node bin/robonix-agent.js setup qoder       --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+node bin/robonix-agent.js setup trae        --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+node bin/robonix-agent.js setup cursor      --mode ssh --host <主机或真机SSH别名> --project ~/robonix --atlas <真机IP>:50051
+```
 
-## 开发和验证
+只想预览配置不落盘？添加 `--dry-run` 或执行 `node bin/robonix-agent.js print <agent>`。详见 **[多 Agent 接入指南](./docs/agents.md)**。
 
-这个示例模板提供原语、服务、技能接口和两份部署清单。智能体编写策略、入口、任务参数和测试。执行器通过 MCP 调用技能，技能经 Atlas 发现导航、定位和电梯服务，服务通过 gRPC 调用感知、速度与电梯原语。
+---
 
-轻量模式按已知路点行驶，使用仿真位姿和测距数据构建分层占用图，尚未实现未知环境同步定位与建图或全局绕障。管理页默认显示当前项目的包和部署。示例使用独立工作区。仿真页提供独立的交互预览。
+## 安全默认策略
 
-## 创建和管理场景
+- **默认只读诊断**：`env.probe`、`robot.doctor`、`robot.inspect`、`robot.tools`、`robot.contracts`、`robot.describe`、`robot.channels`、`robot.logs`、`project.list`、`project.validate`、`client.system` 默认可用，不会误动真机。
+- **显式写操作授权**：构建、启动/停止进程、文件修改与 `robot.ask` 默认受保护，仅在用户主动开启 **允许智能体写操作**（或 MCP 传入 `--write` / `ROBONIX_AGENT_WRITE=1`）后开放。
+- **零 Shell 拼接**：所有远程调用均以固定 Python Worker + Base64 JSON 经 stdin 传递，杜绝命令注入。
 
-插件跟随桌面语言切换。切换后，已有会话保留原文。在中文界面新建会话，试着发出下面的请求。
+## 运行测试
 
-> 列出已保存的场景。新建一个名为「evening」的带盆栽的单层房间，使用轮式机器人 TIAGo，时间设为傍晚六点二十六分，打开照明。保留已有场景。
+```sh
+npm test
+```
 
-在「场景库」中查看配置、运行或删除场景。修改后用新名称保存。智能体可以列出、读取和保存场景。
+## 开源协议
 
-- 点击或拖动地图设置导航目标。点击画面后用 WASD 驾驶，按空格停车。
-- 自由飞行时拖动鼠标转动视角，用 WASD 移动，按 Q 或 E 下降或上升。
-- 放置机器人时用角度指定朝向，再点击一楼地图。重置后机器人回到起点。
-
-## 跨楼层配送实测
-
-在已有工具链的远端主机上，DSH 从空白技能工作区开始，根据桌面端对话和代码审查反馈编写了[选单策略](docs/dispatch/skill/policy.py)、[技能实现](docs/dispatch/skill/provider.py)、[任务配置](docs/dispatch/job.json)和 [22 项测试](docs/dispatch/skill/test_skill.py)。
-
-首次测试时，TIAGo 在花盆附近停下。我们保留避障检查，把第二个停靠点的横坐标从 3 米改为 3.5 米。DSH 重新构建一次，随后只切换部署清单。[TIAGo](docs/dispatch/tiago.json) 用时 76.37 秒，[Go2](docs/dispatch/go2.json) 用时 86.54 秒。两者都在容量上限 7 内从六单中选出三单，总优先级为 18，乘梯到二楼依次停靠两处，再返回一楼取货点。仿真只验证到达，三单仍待交接，未模拟装货或签收。
-
-在仓库根目录运行 `python3 -B docs/dispatch/check.py`，可以核对技能摘要、全部 64 种选单组合、乘梯过程和停靠轨迹。
-
-## 修改 Robonix 或 robonix-client 源码
-
-在 DSH 中打开对应源码仓库。插件通过 `robonix_contribute` 提供[代码规范与贡献流程](knowledge/contributing.md)，由 DSH 使用工作区工具修改代码、构建和调试。附上问题复现步骤后，可以这样提问。
-
-> 请用 robonix_contribute 查看 robonix-client 的贡献要求。复现断线后无法重连的问题，先写出会失败的测试，再修复并运行回归测试。给我看代码差异和合并请求草稿，先不要推送。
-
-工具可以按阶段返回开发规范、构建和测试命令、草稿及缺失的验证材料。它不会执行命令或自动提交。核对目标仓库、基线和差异后，再决定是否让 DSH 提交合并请求。
-
-## 路线图
-
-- 在面板中直接对比源码构建的运行时、客户端与已安装版本。
-- 与真机联合调试。比较仿真和真机的 Soma 描述、Atlas 注册状态与接口，从客户端追踪到执行器、服务和硬件原语。默认只读诊断，操作者明确选择目标并授权后才允许动作。
+MulanPSL-2.0。
